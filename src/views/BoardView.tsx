@@ -1,0 +1,122 @@
+import { useState } from "react";
+import { Plus } from "lucide-react";
+import type { PageMeta, View } from "../lib/types.ts";
+import { groupRows, isDone } from "../lib/query.ts";
+import { newProperty, updateView } from "../lib/schemaOps.ts";
+import { navigate, pageHref } from "../lib/router.ts";
+import { Chip, PropValue } from "../components/PropValue.tsx";
+import type { DatabaseApi } from "../components/useDatabase.ts";
+import { prefillFromFilters } from "./TableView.tsx";
+
+export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[]; dbApi: DatabaseApi }) {
+  const { schema, setSchema, setValue, addOption, addRow } = dbApi;
+  const [dragOver, setDragOver] = useState<string | null>(null);
+  const groupable = schema.properties.filter((p) => p.type === "select" || p.type === "status");
+  const groupProp =
+    schema.properties.find((p) => p.id === view.groupBy) ?? groupable[0] ?? null;
+
+  if (!groupProp) {
+    return (
+      <div className="empty-state">
+        <p>A board groups cards by a Select or Status property.</p>
+        <button
+          className="btn"
+          onClick={() => {
+            const prop = newProperty(schema, "status");
+            setSchema(
+              updateView(
+                { ...schema, properties: [...schema.properties, prop] },
+                view.id,
+                { groupBy: prop.id },
+              ),
+            );
+          }}
+        >
+          Add a Status property
+        </button>
+      </div>
+    );
+  }
+
+  const groups = groupRows(rows, groupProp);
+  const cardProps = schema.properties.filter(
+    (p) => p.id !== groupProp.id && !view.hiddenProperties.includes(p.id) && p.type !== "text",
+  );
+
+  return (
+    <div className="board">
+      {groups.map((g) => {
+        const key = g.option?.id ?? "none";
+        return (
+          <div
+            key={key}
+            className={`board-col ${dragOver === key ? "drag-over" : ""}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(key);
+            }}
+            onDragLeave={() => setDragOver((k) => (k === key ? null : k))}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(null);
+              const id = e.dataTransfer.getData("text/row-id");
+              if (id) setValue(id, groupProp.id, g.option?.id ?? null);
+            }}
+          >
+            <div className="board-col-head">
+              {g.option ? (
+                <Chip option={g.option} />
+              ) : (
+                <span className="muted">No {groupProp.name}</span>
+              )}
+              <span className="count">{g.rows.length}</span>
+            </div>
+            {g.rows.map((r) => (
+              <div
+                key={r.id}
+                className="card"
+                draggable
+                onDragStart={(e) => e.dataTransfer.setData("text/row-id", r.id)}
+                onClick={() => navigate(pageHref(r.id))}
+              >
+                <div className="card-title">
+                  {r.icon && <span>{r.icon} </span>}
+                  {r.title || <span className="muted">Untitled</span>}
+                </div>
+                {cardProps.map((p) => {
+                  const v = r.props[p.id];
+                  if (v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length) || v === false)
+                    return null;
+                  return (
+                    <div key={p.id} className="card-prop">
+                      <PropValue
+                        prop={p}
+                        value={v}
+                        onChange={(nv) => setValue(r.id, p.id, nv)}
+                        onAddOption={(name) => addOption(p.id, name)}
+                        variant="card"
+                        warnOverdue={!isDone(r, schema)}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+            <button
+              className="add-row"
+              onClick={() => {
+                const row = addRow({
+                  ...prefillFromFilters(view),
+                  [groupProp.id]: g.option?.id ?? null,
+                });
+                navigate(pageHref(row.id));
+              }}
+            >
+              <Plus size={14} /> New
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

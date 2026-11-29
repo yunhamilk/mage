@@ -1,0 +1,177 @@
+import { useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import type { PageMeta, View } from "../lib/types.ts";
+import { isDone } from "../lib/query.ts";
+import { newProperty, updateView } from "../lib/schemaOps.ts";
+import { dayOf, monthGrid, timeOf, formatTime, today } from "../lib/dates.ts";
+import { navigate, pageHref } from "../lib/router.ts";
+import type { DatabaseApi } from "../components/useDatabase.ts";
+import { eventDays, eventTime, useGoogleEvents } from "../components/useGoogle.ts";
+import { prefillFromFilters } from "./TableView.tsx";
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta[]; dbApi: DatabaseApi }) {
+  const { schema, setSchema, setValue, addRow } = dbApi;
+  const now = new Date();
+  const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() });
+  const [dragOver, setDragOver] = useState<string | null>(null);
+  const dateProp =
+    schema.properties.find((p) => p.id === view.dateProperty) ??
+    schema.properties.find((p) => p.type === "date") ??
+    null;
+
+  const days = useMemo(() => monthGrid(ym.y, ym.m), [ym]);
+  const { events, error } = useGoogleEvents(days[0], days[days.length - 1], view.showGoogleEvents !== false);
+
+  const byDay = useMemo(() => {
+    const m = new Map<string, PageMeta[]>();
+    if (!dateProp) return m;
+    for (const r of rows) {
+      const v = r.props[dateProp.id];
+      if (typeof v !== "string" || !v) continue;
+      const d = dayOf(v);
+      m.set(d, [...(m.get(d) ?? []), r]);
+    }
+    for (const list of m.values())
+      list.sort((a, b) =>
+        String(a.props[dateProp.id]).localeCompare(String(b.props[dateProp.id])),
+      );
+    return m;
+  }, [rows, dateProp]);
+
+  const eventsByDay = useMemo(() => {
+    const m = new Map<string, typeof events>();
+    for (const e of events) for (const d of eventDays(e)) m.set(d, [...(m.get(d) ?? []), e]);
+    return m;
+  }, [events]);
+
+  if (!dateProp) {
+    return (
+      <div className="empty-state">
+        <p>A calendar places pages on the days in a Date property.</p>
+        <button
+          className="btn"
+          onClick={() => {
+            const prop = newProperty(schema, "date");
+            setSchema(
+              updateView({ ...schema, properties: [...schema.properties, prop] }, view.id, {
+                dateProperty: prop.id,
+              }),
+            );
+          }}
+        >
+          Add a Date property
+        </button>
+      </div>
+    );
+  }
+
+  const title = new Date(ym.y, ym.m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const shift = (n: number) =>
+    setYm(({ y, m }) => {
+      const d = new Date(y, m + n, 1);
+      return { y: d.getFullYear(), m: d.getMonth() };
+    });
+  const t = today();
+
+  return (
+    <div className="calendar">
+      <div className="cal-head">
+        <h3>{title}</h3>
+        {error && <span className="cal-error">{error}</span>}
+        <span className="spacer" />
+        <button className="icon-btn" onClick={() => shift(-1)} aria-label="Previous month">
+          <ChevronLeft size={16} />
+        </button>
+        <button
+          className="btn ghost sm"
+          onClick={() => setYm({ y: now.getFullYear(), m: now.getMonth() })}
+        >
+          Today
+        </button>
+        <button className="icon-btn" onClick={() => shift(1)} aria-label="Next month">
+          <ChevronRight size={16} />
+        </button>
+      </div>
+      <div className="cal-grid">
+        {WEEKDAYS.map((w) => (
+          <div key={w} className="cal-weekday">
+            {w}
+          </div>
+        ))}
+        {days.map((d) => {
+          const inMonth = Number(d.slice(5, 7)) - 1 === ym.m;
+          const items = byDay.get(d) ?? [];
+          const evs = eventsByDay.get(d) ?? [];
+          return (
+            <div
+              key={d}
+              className={`cal-day ${inMonth ? "" : "outside"} ${d === t ? "today" : ""} ${dragOver === d ? "drag-over" : ""}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(d);
+              }}
+              onDragLeave={() => setDragOver((x) => (x === d ? null : x))}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(null);
+                const id = e.dataTransfer.getData("text/row-id");
+                const row = rows.find((r) => r.id === id);
+                if (!row) return;
+                const old = row.props[dateProp.id];
+                const time = typeof old === "string" ? timeOf(old) : null;
+                setValue(id, dateProp.id, time ? `${d}T${time}` : d);
+              }}
+            >
+              <div className="cal-day-head">
+                <button
+                  className="cal-add"
+                  title="New page on this day"
+                  onClick={() => {
+                    const row = addRow({ ...prefillFromFilters(view), [dateProp.id]: d });
+                    navigate(pageHref(row.id));
+                  }}
+                >
+                  <Plus size={12} />
+                </button>
+                <span className="cal-num">{Number(d.slice(8))}</span>
+              </div>
+              {evs.map((e) => (
+                <a
+                  key={e.id}
+                  className="cal-event"
+                  href={e.link}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={`${e.title} (Google Calendar)`}
+                >
+                  <span className="cal-dot" style={{ background: e.color }} />
+                  {eventTime(e) && <span className="cal-time">{eventTime(e)}</span>}
+                  <span className="cal-label">{e.title}</span>
+                </a>
+              ))}
+              {items.map((r) => {
+                const v = String(r.props[dateProp.id]);
+                const time = timeOf(v);
+                return (
+                  <div
+                    key={r.id}
+                    className={`cal-item ${isDone(r, schema) ? "done" : ""}`}
+                    draggable
+                    onDragStart={(e) => e.dataTransfer.setData("text/row-id", r.id)}
+                    onClick={() => navigate(pageHref(r.id))}
+                  >
+                    {r.icon && <span>{r.icon}</span>}
+                    {time && <span className="cal-time">{formatTime(time)}</span>}
+                    <span className="cal-label">{r.title || "Untitled"}</span>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

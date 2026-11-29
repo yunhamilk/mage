@@ -1,0 +1,36 @@
+import {
+  AlignLeft,
+  CalendarDays,
+  CircleChevronDown,
+  Hash,
+  Link,
+  Loader,
+  SquareCheck,
+  Tags,
+  Type,
+} from "lucide-react";
+import type { PropertyType } from "../lib/types.ts";
+
+export function PropIcon({ type, size = 14 }: { type: PropertyType | "title"; size?: number }) {
+  const p = { size, strokeWidth: 1.8 };
+  switch (type) {
+    case "title":
+      return <Type {...p} />;
+    case "text":
+      return <AlignLeft {...p} />;
+    case "number":
+      return <Hash {...p} />;
+    case "select":
+      return <CircleChevronDown {...p} />;
+    case "multi_select":
+      return <Tags {...p} />;
+    case "status":
+      return <Loader {...p} />;
+    case "date":
+      return <CalendarDays {...p} />;
+    case "checkbox":
+      return <SquareCheck {...p} />;
+    case "url":
+      return <Link {...p} />;
+  }
+}
