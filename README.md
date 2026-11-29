@@ -32,6 +32,9 @@ It is not in git on purpose, so your notes never get pushed anywhere by accident
 - **Templates**: To-do list (status, due date, priority, description), Notes, Empty database
 - **Home**: today's Google Calendar events, tasks due in the next 7 days (tick to finish), recent pages
 - **Search**: `⌘K` searches titles and page text
+- **Import from Notion**: sidebar **+** → *Import from Notion*. Takes Notion's "Markdown & CSV"
+  export zip (or one database CSV). Keeps pages, nesting, databases, row notes and images;
+  date ranges become a "… end" date and show across every day in calendar views.
 - **Trash** with restore, light/dark mode, `⌘\` toggles the sidebar
 
 ## Google Calendar

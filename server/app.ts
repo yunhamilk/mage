@@ -16,6 +16,14 @@ const IMAGE_TYPES: Record<string, string> = {
 
 export function createApp(db: Db, opts: { uploadsDir?: string } = {}) {
   const app = express();
+
+  // Imports can be big (a whole Notion workspace), so this route gets a larger size limit.
+  app.post("/api/import", express.json({ limit: "200mb" }), (req, res) => {
+    const pages = req.body?.pages;
+    if (!Array.isArray(pages)) return res.status(400).json({ error: "Expected pages" });
+    res.status(201).json({ count: db.createMany(pages) });
+  });
+
   app.use(express.json({ limit: "10mb" }));
 
   app.get("/api/pages", (_req, res) => {

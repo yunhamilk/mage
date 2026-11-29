@@ -163,6 +163,19 @@ export function openDb(file: string) {
       return api.getPage(id)!;
     },
 
+    /** Saves many pages at once (all or nothing), e.g. for an import. */
+    createMany(inputs: NewPage[]): number {
+      db.exec("BEGIN");
+      try {
+        for (const p of inputs) api.createPage(p);
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+      return inputs.length;
+    },
+
     updatePage(id: string, patch: PagePatch): PageMeta | null {
       const sets: string[] = [];
       const vals: (string | number | null)[] = [];

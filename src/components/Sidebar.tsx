@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   ChevronRight,
   Ellipsis,
+  Download,
   FilePlus,
   FileText,
   House,
@@ -17,6 +18,7 @@ import { navigate, pageHref, type Route } from "../lib/router.ts";
 import { TEMPLATES } from "../lib/templates.ts";
 import type { PageMeta } from "../lib/types.ts";
 import { MenuItem, Popover, usePopover } from "./Popover.tsx";
+import { ImportDialog } from "./ImportDialog.tsx";
 
 // Which pages are expanded in the sidebar (remembered in this browser).
 const OPEN_KEY = "notebook.sidebar.open";
@@ -48,10 +50,12 @@ export function NewMenu({
   anchor,
   onClose,
   parentId,
+  onImport,
 }: {
   anchor: HTMLElement;
   onClose: () => void;
   parentId: string | null;
+  onImport?: () => void;
 }) {
   return (
     <Popover anchor={anchor} onClose={onClose} width={280}>
@@ -81,6 +85,20 @@ export function NewMenu({
           </span>
         </button>
       ))}
+      {onImport && (
+        <>
+          <div className="menu-sep" />
+          <MenuItem
+            icon={<Download size={14} />}
+            onClick={() => {
+              onClose();
+              onImport();
+            }}
+          >
+            Import from Notion
+          </MenuItem>
+        </>
+      )}
     </Popover>
   );
 }
@@ -90,6 +108,7 @@ export function Sidebar({ route, onSearch }: { route: Route; onSearch: () => voi
   const [open, setOpen] = useState(readOpen);
   const newPop = usePopover();
   const [dropTop, setDropTop] = useState(false);
+  const [importing, setImporting] = useState(false);
   const toggle = (id: string) =>
     setOpen((s) => {
       const n = new Set(s);
@@ -172,7 +191,15 @@ export function Sidebar({ route, onSearch }: { route: Route; onSearch: () => voi
           <Settings size={16} /> Settings
         </a>
       </div>
-      {newPop.anchor && <NewMenu anchor={newPop.anchor} onClose={newPop.close} parentId={null} />}
+      {newPop.anchor && (
+        <NewMenu
+          anchor={newPop.anchor}
+          onClose={newPop.close}
+          parentId={null}
+          onImport={() => setImporting(true)}
+        />
+      )}
+      {importing && <ImportDialog onClose={() => setImporting(false)} />}
     </aside>
   );
 }

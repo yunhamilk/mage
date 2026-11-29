@@ -28,6 +28,7 @@ export const api = {
   trash: (id: string) => req<{ ids: string[] }>("POST", `/api/pages/${id}/trash`),
   restore: (id: string) => req<{ ids: string[] }>("POST", `/api/pages/${id}/restore`),
   purge: (id: string) => req<{ ids: string[] }>("DELETE", `/api/pages/${id}`),
+  importPages: (pages: NewPage[]) => req<{ count: number }>("POST", "/api/import", { pages }),
   search: (q: string) =>
     req<{ id: string; snippet: string }[]>("GET", `/api/search?q=${encodeURIComponent(q)}`),
 

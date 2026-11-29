@@ -3,7 +3,8 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import type { PageMeta, View } from "../lib/types.ts";
 import { isDone } from "../lib/query.ts";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
-import { dayOf, monthGrid, timeOf, formatTime, today } from "../lib/dates.ts";
+import { addDays, dayOf, monthGrid, parseDay, timeOf, formatTime, today } from "../lib/dates.ts";
+import { useStore } from "../store.ts";
 import { navigate, pageHref } from "../lib/router.ts";
 import type { DatabaseApi } from "../components/useDatabase.ts";
 import { eventDays, eventTime, useGoogleEvents } from "../components/useGoogle.ts";
@@ -21,6 +22,10 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
     schema.properties.find((p) => p.type === "date") ??
     null;
 
+  // A matching "<name> end" date (made by the Notion import) turns items into multi-day spans.
+  const endProp = dateProp
+    ? schema.properties.find((p) => p.type === "date" && p.name === `${dateProp.name} end`)
+    : undefined;
   const days = useMemo(() => monthGrid(ym.y, ym.m), [ym]);
   const { events, error } = useGoogleEvents(days[0], days[days.length - 1], view.showGoogleEvents !== false);
 
@@ -30,15 +35,19 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
     for (const r of rows) {
       const v = r.props[dateProp.id];
       if (typeof v !== "string" || !v) continue;
-      const d = dayOf(v);
-      m.set(d, [...(m.get(d) ?? []), r]);
+      const start = dayOf(v);
+      const endV = endProp ? r.props[endProp.id] : null;
+      const end = typeof endV === "string" && endV ? dayOf(endV) : start;
+      for (let d = start, n = 0; d <= end && n < 62; d = addDays(d, 1), n++) {
+        m.set(d, [...(m.get(d) ?? []), r]);
+      }
     }
     for (const list of m.values())
       list.sort((a, b) =>
         String(a.props[dateProp.id]).localeCompare(String(b.props[dateProp.id])),
       );
     return m;
-  }, [rows, dateProp]);
+  }, [rows, dateProp, endProp]);
 
   const eventsByDay = useMemo(() => {
     const m = new Map<string, typeof events>();
@@ -120,8 +129,18 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
                 const row = rows.find((r) => r.id === id);
                 if (!row) return;
                 const old = row.props[dateProp.id];
-                const time = typeof old === "string" ? timeOf(old) : null;
-                setValue(id, dateProp.id, time ? `${d}T${time}` : d);
+                if (typeof old !== "string" || !old) return setValue(id, dateProp.id, d);
+                const from = e.dataTransfer.getData("text/from-day") || dayOf(old);
+                const shift = Math.round((parseDay(d).getTime() - parseDay(from).getTime()) / 86_400_000);
+                const move = (v: string) => {
+                  const t = timeOf(v);
+                  const nd = addDays(dayOf(v), shift);
+                  return t ? `${nd}T${t}` : nd;
+                };
+                const props = { ...row.props, [dateProp.id]: move(old) };
+                const oldEnd = endProp ? row.props[endProp.id] : null;
+                if (endProp && typeof oldEnd === "string" && oldEnd) props[endProp.id] = move(oldEnd);
+                useStore.getState().update(id, { props });
               }}
             >
               <div className="cal-day-head">
@@ -159,7 +178,10 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
                     key={r.id}
                     className={`cal-item ${isDone(r, schema) ? "done" : ""}`}
                     draggable
-                    onDragStart={(e) => e.dataTransfer.setData("text/row-id", r.id)}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/row-id", r.id);
+                      e.dataTransfer.setData("text/from-day", d);
+                    }}
                     onClick={() => navigate(pageHref(r.id))}
                   >
                     {r.icon && <span>{r.icon}</span>}
