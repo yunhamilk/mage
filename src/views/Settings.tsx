@@ -15,6 +15,9 @@ import { refreshCalendars, useCalendarStatus } from "../components/useCalendar.t
 import { setThemePref, useThemePref, type ThemePref } from "../components/theme.ts";
 import { useStore } from "../store.ts";
 import { CalendarLinks } from "./CalendarLinks.tsx";
+import { Plus, X } from "lucide-react";
+import { ACCENTS, PRESETS, applyAccent } from "../lib/palette.ts";
+import { ColorSwatch, addMyColor, myColors } from "../components/ColorPicker.tsx";
 
 export function Settings() {
   const pref = useThemePref();
@@ -35,8 +38,122 @@ export function Settings() {
         </div>
       </section>
 
+      <ColorSettings />
+
       <CalendarSettings />
     </div>
+  );
+}
+
+// ---------- Colors ----------
+
+function ColorSettings() {
+  const nb = notebook();
+  const [, rerender] = useState(0);
+  const refresh = () => rerender((n) => n + 1);
+  const accent = nb.getSetting<string>("theme.accent");
+  const mine = myColors();
+  const setAccent = (c: string | null) => {
+    nb.setSetting("theme.accent", c);
+    applyAccent(c);
+    refresh();
+  };
+  const accentInput = useRef<HTMLInputElement>(null);
+  const colorInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const a = accentInput.current;
+    const c = colorInput.current;
+    const onAccent = () => setAccent(a!.value);
+    const onColor = () => {
+      addMyColor(c!.value);
+      refresh();
+    };
+    a?.addEventListener("change", onAccent);
+    c?.addEventListener("change", onColor);
+    return () => {
+      a?.removeEventListener("change", onAccent);
+      c?.removeEventListener("change", onColor);
+    };
+  });
+
+  return (
+    <section className="settings-section">
+      <h2>Colors</h2>
+      <h3>Accent</h3>
+      <div className="palette-row">
+        {ACCENTS.map((c) => (
+          <button
+            key={c}
+            className={`accent-dot ${(accent ?? ACCENTS[0]) === c ? "on" : ""}`}
+            style={{ background: c }}
+            title={c}
+            onClick={() => setAccent(c === ACCENTS[0] ? null : c)}
+          />
+        ))}
+        <label className="accent-custom" title="Pick any color">
+          <Plus size={13} />
+          <input ref={accentInput} type="color" defaultValue={accent ?? "#2383e2"} />
+        </label>
+      </div>
+
+      <h3>My colors</h3>
+      <p className="muted small">
+        Use these for tags and statuses (click a choice's color in a column's menu). New choices use them in turn.
+      </p>
+      <div className="palette-row">
+        {mine.map((c) => (
+          <span key={c.id} className="my-color" title={c.color}>
+            <ColorSwatch color={c.color} />
+            {c.name}
+            <button
+              aria-label={`Remove ${c.name}`}
+              onClick={() => {
+                nb.setSetting("palette.custom", mine.filter((x) => x.id !== c.id));
+                refresh();
+              }}
+            >
+              <X size={12} />
+            </button>
+          </span>
+        ))}
+        <label className="accent-custom" title="Add a color">
+          <Plus size={13} />
+          <input ref={colorInput} type="color" defaultValue="#7c5cff" />
+        </label>
+      </div>
+      <div className="button-row">
+        {PRESETS.map((p) => (
+          <button
+            key={p.name}
+            className="btn sm"
+            onClick={() => {
+              for (const [name, color] of p.colors) addMyColor(color, name);
+              refresh();
+            }}
+          >
+            <span className="preset-dots">
+              {p.colors.slice(0, 4).map(([, c]) => (
+                <span key={c} style={{ background: c }} />
+              ))}
+            </span>
+            Add {p.name}
+          </button>
+        ))}
+        {mine.length > 0 && (
+          <button
+            className="btn sm ghost"
+            onClick={() => {
+              if (confirm("Remove all your colors? Tags already using them keep their color.")) {
+                nb.setSetting("palette.custom", []);
+                refresh();
+              }
+            }}
+          >
+            Clear my colors
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 

@@ -4,6 +4,8 @@ import {
   CalendarDays,
   Copy,
   Eye,
+  Layers,
+  Lock,
   EyeOff,
   ListFilter,
   Plus,
@@ -22,6 +24,8 @@ import { today } from "../lib/dates.ts";
 import { MenuItem, Popover, usePopover } from "../components/Popover.tsx";
 import { PropIcon } from "../components/PropIcon.tsx";
 import { useDatabase, type DatabaseApi } from "../components/useDatabase.ts";
+import { displayTitle, useStore } from "../store.ts";
+import { PageIcon } from "../components/PageIcon.tsx";
 import { TableView, prefillFromFilters } from "./TableView.tsx";
 import { BoardView } from "./BoardView.tsx";
 import { CalendarView } from "./CalendarView.tsx";
@@ -54,6 +58,8 @@ export function DatabaseView({ dbId }: { dbId: string }) {
   const dbApi = useDatabase(dbId);
   const { schema, rows, setSchema } = dbApi;
   const [activeId, setActiveId] = useState<string | null>(() => readView(dbId));
+  // A new combined view starts by choosing its databases; the list stays up until "Done".
+  const [choosing, setChoosing] = useState(() => dbApi.combined && !dbApi.sources.length);
   const view = schema.views.find((v) => v.id === activeId) ?? schema.views[0];
   const shown = useMemo(
     () => (view ? queryRows(rows, schema, view.filters, view.sorts) : []),
@@ -66,6 +72,24 @@ export function DatabaseView({ dbId }: { dbId: string }) {
 
   if (!view) return null;
   const setView = (patch: Partial<View>) => setSchema(updateView(schema, view.id, patch));
+
+  if (dbApi.combined && (choosing || !dbApi.sources.length)) {
+    return (
+      <div className="database">
+        <div className="combine-empty">
+          <h3>Which databases should this view combine?</h3>
+          <p className="muted">
+            Their rows show up here together. Columns with the same name and type are merged, so a "Due"
+            date in each becomes one column you can sort, filter or put on a calendar.
+          </p>
+          <SourcePicker dbApi={dbApi} />
+          <button className="btn primary" disabled={!dbApi.sources.length} onClick={() => setChoosing(false)}>
+            Done
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="database">
@@ -112,7 +136,7 @@ function ViewTabs({
           <button
             key={v.id}
             className={`view-tab ${isActive ? "active" : ""}`}
-            onClick={(e) => (isActive ? tabPop.toggle(e.currentTarget) : onSelect(v.id))}
+            onClick={(e) => (isActive ? !dbApi.locked && tabPop.toggle(e.currentTarget) : onSelect(v.id))}
             title={isActive ? "Click for view options" : undefined}
           >
             <Icon size={14} />
@@ -120,7 +144,12 @@ function ViewTabs({
           </button>
         );
       })}
-      <button className="view-tab add" onClick={(e) => addPop.toggle(e.currentTarget)} aria-label="Add a view">
+      <button
+        className="view-tab add"
+        hidden={dbApi.locked}
+        onClick={(e) => addPop.toggle(e.currentTarget)}
+        aria-label="Add a view"
+      >
         <Plus size={14} />
       </button>
 
@@ -188,14 +217,38 @@ function Toolbar({
   view: View;
   setView: (p: Partial<View>) => void;
 }) {
-  const { schema, addRow } = dbApi;
+  const { schema, addRow, locked, combined } = dbApi;
+  const sourcesPop = usePopover();
   const filterPop = usePopover();
   const sortPop = usePopover();
   const propsPop = usePopover();
   const optsPop = usePopover();
 
+  if (locked)
+    return (
+      <div className="db-toolbar">
+        <span className="tool-note">
+          <Lock size={13} /> Columns and views are locked
+        </span>
+        <span className="spacer" />
+        <button className="btn primary sm" onClick={() => navigate(pageHref(addRow(prefillFromFilters(view)).id))}>
+          New
+        </button>
+      </div>
+    );
+
   return (
     <div className="db-toolbar">
+      {combined && (
+        <button className="tool-btn" onClick={(e) => sourcesPop.toggle(e.currentTarget)}>
+          <Layers size={14} /> Sources · {dbApi.sources.length}
+        </button>
+      )}
+      {sourcesPop.anchor && (
+        <Popover anchor={sourcesPop.anchor} onClose={sourcesPop.close} width={280}>
+          <SourcePicker dbApi={dbApi} />
+        </Popover>
+      )}
       <button
         className={`tool-btn ${view.filters.length ? "on" : ""}`}
         onClick={(e) => filterPop.toggle(e.currentTarget)}
@@ -507,6 +560,53 @@ function FilterEditor({
       >
         Add a filter
       </MenuItem>
+    </div>
+  );
+}
+
+/** Choose which databases a combined view shows, and where its "New" button adds rows. */
+function SourcePicker({ dbApi }: { dbApi: DatabaseApi }) {
+  const pages = useStore((s) => s.pages);
+  const { db, setSchema, schema } = dbApi;
+  const chosen = schema.sources ?? [];
+  const candidates = Object.values(pages)
+    .filter((p) => p.kind === "database" && !p.trashedAt && p.id !== db?.id && !p.schema?.sources)
+    .sort((a, b) => displayTitle(a).localeCompare(displayTitle(b)));
+  const set = (sources: string[], defaultSource = schema.defaultSource) =>
+    setSchema({ ...schema, sources, defaultSource: sources.includes(defaultSource ?? "") ? defaultSource : sources[0] });
+
+  return (
+    <div className="source-picker">
+      {candidates.length === 0 && <div className="menu-empty">Make a database first, then combine it here.</div>}
+      {candidates.map((p) => (
+        <label key={p.id} className="row-toggle pad">
+          <input
+            type="checkbox"
+            checked={chosen.includes(p.id)}
+            onChange={(e) => set(e.target.checked ? [...chosen, p.id] : chosen.filter((x) => x !== p.id))}
+          />
+          <PageIcon page={p} size={14} /> {displayTitle(p)}
+        </label>
+      ))}
+      {chosen.length > 1 && (
+        <>
+          <div className="menu-sep" />
+          <label className="source-default">
+            <span className="muted small">"New" adds rows to</span>
+            <select
+              className="select sm"
+              value={schema.defaultSource ?? chosen[0]}
+              onChange={(e) => set(chosen, e.target.value)}
+            >
+              {chosen.map((id) => (
+                <option key={id} value={id}>
+                  {displayTitle(pages[id])}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
     </div>
   );
 }

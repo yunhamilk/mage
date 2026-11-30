@@ -1,65 +1,127 @@
 // Everything a database view needs: its columns, rows, and ways to change them.
+// A combined view (schema.sources) looks the same to the screens, but its rows come from other
+// databases and every change is passed on to the row's own database.
 import { useMemo } from "react";
 import { rowsOf, useStore } from "../store.ts";
-import type { DatabaseSchema, PropertyValue, SelectOption } from "../lib/types.ts";
+import type { DatabaseSchema, PageMeta, PropertyValue, SelectOption } from "../lib/types.ts";
 import { nextColor } from "../lib/schemaOps.ts";
 import { newId } from "../lib/templates.ts";
+import { SOURCE, combine, isCombined, toSource } from "../lib/combine.ts";
+import { myColors } from "./ColorPicker.tsx";
+
+const get = () => useStore.getState();
+const schemaOf = (id: string): DatabaseSchema => get().pages[id]?.schema ?? { properties: [], views: [] };
+
+/** Adds a choice to a select/status column of a real database. */
+function addOptionTo(dbId: string, propId: string, name: string): SelectOption {
+  const s = schemaOf(dbId);
+  const prop = s.properties.find((p) => p.id === propId)!;
+  const opts = prop.options ?? [];
+  const existing = opts.find((o) => o.name.trim().toLowerCase() === name.trim().toLowerCase());
+  if (existing) return existing;
+  const option: SelectOption = {
+    id: newId(),
+    name,
+    color: nextColor(opts, myColors().map((c) => c.color)),
+    ...(prop.type === "status" ? { group: "todo" as const } : {}),
+  };
+  get().update(dbId, {
+    schema: { ...s, properties: s.properties.map((p) => (p.id === propId ? { ...p, options: [...opts, option] } : p)) },
+  });
+  return option;
+}
+
+/** Makes a row in a real database. New rows start with the default status, like Notion. */
+function createRow(dbId: string, props: Record<string, PropertyValue>, title: string) {
+  const withDefaults = { ...props };
+  for (const p of schemaOf(dbId).properties) {
+    if (p.type === "status" && !(p.id in withDefaults) && p.options?.length) {
+      withDefaults[p.id] = (p.options.find((o) => o.group === "todo") ?? p.options[0]).id;
+    }
+  }
+  return get().create({ parentId: dbId, title, props: withDefaults });
+}
 
 export function useDatabase(dbId: string) {
   const pages = useStore((s) => s.pages);
   const db = pages[dbId];
-  const schema: DatabaseSchema = db?.schema ?? { properties: [], views: [] };
-  const rows = useMemo(() => rowsOf(pages, dbId), [pages, dbId]);
+  const combined = isCombined(db);
+  const view = useMemo(() => {
+    if (combined) return combine(pages, db);
+    return { schema: db?.schema ?? { properties: [], views: [] }, rows: rowsOf(pages, dbId), columns: null, sources: [] as PageMeta[] };
+  }, [pages, db, dbId, combined]);
 
   const actions = useMemo(() => {
-    const get = () => useStore.getState();
-    const currentSchema = () => get().pages[dbId]?.schema ?? { properties: [], views: [] };
+    if (!combined) {
+      return {
+        setSchema(next: DatabaseSchema) {
+          get().update(dbId, { schema: next });
+        },
+        setValue(rowId: string, propId: string, value: PropertyValue) {
+          const row = get().pages[rowId];
+          if (!row) return;
+          if (propId === "title") get().update(rowId, { title: String(value ?? "") });
+          else get().update(rowId, { props: { ...row.props, [propId]: value } });
+        },
+        addOption: (propId: string, name: string) => addOptionTo(dbId, propId, name),
+        addRow: (props: Record<string, PropertyValue> = {}, title = "") => createRow(dbId, props, title),
+      };
+    }
+
+    // ----- combined view -----
+    const current = () => combine(get().pages, get().pages[dbId]);
+    const toSourceProps = (srcId: string, props: Record<string, PropertyValue>) => {
+      const c = current();
+      const out: Record<string, PropertyValue> = {};
+      for (const [key, v] of Object.entries(props)) {
+        const target = c.columns.get(key)?.get(srcId);
+        const merged = c.schema.properties.find((p) => p.id === key);
+        if (!target || !merged) continue;
+        out[target.id] = toSource(merged, v, (name) => addOptionTo(srcId, target.id, name).id);
+      }
+      return out;
+    };
     return {
+      // Only the views (and which databases are combined) belong to a combined view;
+      // its columns always come from the source databases.
       setSchema(next: DatabaseSchema) {
-        get().update(dbId, { schema: next });
+        get().update(dbId, {
+          schema: { properties: [], views: next.views, sources: next.sources, defaultSource: next.defaultSource },
+        });
       },
       setValue(rowId: string, propId: string, value: PropertyValue) {
         const row = get().pages[rowId];
-        if (!row) return;
-        if (propId === "title") get().update(rowId, { title: String(value ?? "") });
-        else get().update(rowId, { props: { ...row.props, [propId]: value } });
+        if (!row?.parentId || propId === SOURCE) return;
+        if (propId === "title") return get().update(rowId, { title: String(value ?? "") });
+        const mapped = toSourceProps(row.parentId, { [propId]: value });
+        if (Object.keys(mapped).length) get().update(rowId, { props: { ...row.props, ...mapped } });
       },
-      /** Creates a new choice for a select/status column and returns it. */
+      /** The real choice is made in the row's database when the value is set. */
       addOption(propId: string, name: string): SelectOption {
-        const s = currentSchema();
-        const prop = s.properties.find((p) => p.id === propId)!;
-        const opts = prop.options ?? [];
-        const option: SelectOption = {
-          id: newId(),
-          name,
-          color: nextColor(opts),
-          ...(prop.type === "status" ? { group: "todo" as const } : {}),
-        };
-        get().update(dbId, {
-          schema: {
-            ...s,
-            properties: s.properties.map((p) =>
-              p.id === propId ? { ...p, options: [...opts, option] } : p,
-            ),
-          },
-        });
-        return option;
+        return { id: `${propId}|${name.trim().toLowerCase()}`, name, color: "gray" };
       },
       addRow(props: Record<string, PropertyValue> = {}, title = "") {
-        // New rows start with the default status, like Notion.
-        const s = currentSchema();
-        const withDefaults = { ...props };
-        for (const p of s.properties) {
-          if (p.type === "status" && !(p.id in withDefaults) && p.options?.length) {
-            withDefaults[p.id] = (p.options.find((o) => o.group === "todo") ?? p.options[0]).id;
-          }
-        }
-        return get().create({ parentId: dbId, title, props: withDefaults });
+        const c = current();
+        const target =
+          (typeof props[SOURCE] === "string" && c.sources.find((s) => s.id === props[SOURCE])) ||
+          c.sources.find((s) => s.id === schemaOf(dbId).defaultSource) ||
+          c.sources[0];
+        if (!target) throw new Error("Choose which databases to combine first.");
+        return createRow(target.id, toSourceProps(target.id, props), title);
       },
     };
-  }, [dbId]);
+  }, [dbId, combined]);
 
-  return { db, schema, rows, ...actions };
+  return {
+    db,
+    schema: view.schema,
+    rows: view.rows,
+    combined,
+    sources: view.sources,
+    /** Locked databases keep their columns and views as they are (rows can still be edited). */
+    locked: db?.locked === true,
+    ...actions,
+  };
 }
 
 export type DatabaseApi = ReturnType<typeof useDatabase>;

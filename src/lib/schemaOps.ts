@@ -38,7 +38,9 @@ export const TYPE_LABELS: Record<PropertyType, string> = {
 export const hasOptions = (t: PropertyType) =>
   t === "select" || t === "multi_select" || t === "status";
 
-export function nextColor(options: SelectOption[]): OptionColor {
+/** The color for a new choice: your own colors in turn if you have some, otherwise the built-in ones. */
+export function nextColor(options: SelectOption[], mine: string[] = []): OptionColor {
+  if (mine.length) return mine[options.length % mine.length];
   return COLORS[(options.length + 1) % COLORS.length];
 }
 

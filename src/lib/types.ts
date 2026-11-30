@@ -10,6 +10,7 @@ export type PropertyType =
   | "checkbox"
   | "url";
 
+/** One of the built-in color names, or your own color as "#rrggbb". */
 export type OptionColor =
   | "gray"
   | "brown"
@@ -19,7 +20,8 @@ export type OptionColor =
   | "blue"
   | "purple"
   | "pink"
-  | "red";
+  | "red"
+  | (string & {});
 
 /** Status options belong to one of three groups, like Notion's To-do / In progress / Complete. */
 export type StatusGroup = "todo" | "in_progress" | "done";
@@ -78,6 +80,10 @@ export interface View {
 export interface DatabaseSchema {
   properties: Property[];
   views: View[];
+  /** A combined view: shows the rows of these databases together (it has no rows of its own). */
+  sources?: string[];
+  /** In a combined view, where "New" puts new rows. */
+  defaultSource?: string;
 }
 
 /** A date property value: "2026-12-01" or "2026-12-01T14:30". */
@@ -100,10 +106,12 @@ export interface PageMeta {
   createdAt: string;
   updatedAt: string;
   trashedAt: string | null;
+  /** Locked pages can't be edited until unlocked (databases: columns and views stay as they are). */
+  locked?: boolean;
 }
 
 export type PagePatch = Partial<
-  Pick<PageMeta, "parentId" | "title" | "icon" | "schema" | "props" | "position">
+  Pick<PageMeta, "parentId" | "title" | "icon" | "schema" | "props" | "position" | "locked">
 >;
 
 export interface NewPage {

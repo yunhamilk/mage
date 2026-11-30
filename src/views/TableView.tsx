@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ArrowUpRight, Plus, Trash2 } from "lucide-react";
 import type { PageMeta, Property, View } from "../lib/types.ts";
 import { isDone } from "../lib/query.ts";
+import { repeatKey } from "../lib/recurrence.ts";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
 import { pageHref } from "../lib/router.ts";
 import { useStore } from "../store.ts";
@@ -11,7 +12,9 @@ import { PropIcon } from "../components/PropIcon.tsx";
 import type { DatabaseApi } from "../components/useDatabase.ts";
 
 export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[]; dbApi: DatabaseApi }) {
-  const { schema, setSchema, setValue, addOption, addRow } = dbApi;
+  const { schema, setSchema, setValue, addOption, addRow, combined, locked } = dbApi;
+  // Combined views take their columns from other databases; locked databases keep theirs as they are.
+  const fixedColumns = combined || locked;
   const [menu, setMenu] = useState<{ prop: Property; anchor: HTMLElement } | null>(null);
   const visible = schema.properties.filter((p) => !view.hiddenProperties.includes(p.id));
   const [focusRow, setFocusRow] = useState<string | null>(null);
@@ -34,23 +37,28 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
             </th>
             {visible.map((p) => (
               <th key={p.id}>
-                <button
-                  className="th-inner th-btn"
-                  onClick={(e) => setMenu({ prop: p, anchor: e.currentTarget })}
-                >
-                  <PropIcon type={p.type} /> <span className="th-name">{p.name}</span>
-                </button>
+                {fixedColumns ? (
+                  <span className="th-inner" title={combined ? "Edit this column in its own database" : "Unlock to edit columns"}>
+                    <PropIcon type={p.type} /> <span className="th-name">{p.name}</span>
+                  </span>
+                ) : (
+                  <button className="th-inner th-btn" onClick={(e) => setMenu({ prop: p, anchor: e.currentTarget })}>
+                    <PropIcon type={p.type} /> <span className="th-name">{p.name}</span>
+                  </button>
+                )}
               </th>
             ))}
             <th className="col-add">
-              <button
-                className="th-inner th-btn"
-                onClick={(e) => addProperty(e.currentTarget)}
-                aria-label="Add a property"
-                title="Add a property"
-              >
-                <Plus size={14} />
-              </button>
+              {!fixedColumns && (
+                <button
+                  className="th-inner th-btn"
+                  onClick={(e) => addProperty(e.currentTarget)}
+                  aria-label="Add a property"
+                  title="Add a property"
+                >
+                  <Plus size={14} />
+                </button>
+              )}
             </th>
           </tr>
         </thead>
@@ -96,6 +104,12 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                     onAddOption={(name) => addOption(p.id, name)}
                     variant="cell"
                     warnOverdue={!isDone(r, schema)}
+                    {...(p.type === "date" && !combined
+                      ? {
+                          repeat: r.props[repeatKey(p.id)],
+                          onRepeat: (v: string | null) => setValue(r.id, repeatKey(p.id), v),
+                        }
+                      : {})}
                   />
                 </td>
               ))}

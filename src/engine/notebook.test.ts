@@ -153,3 +153,42 @@ describe("merging two devices", () => {
     expect(desktop.getPage(p.id)).not.toBeNull();
   });
 });
+
+describe("links, lock and history", () => {
+  const linkTo = (id: string, label: string) => [
+    { type: "paragraph", content: [{ type: "link", href: `#/p/${id}`, content: [{ type: "text", text: label, styles: {} }] }] },
+  ];
+
+  it("knows which pages link where, both ways", async () => {
+    const nb = await open();
+    const a = nb.createPage({ title: "A" });
+    const b = nb.createPage({ title: "B" });
+    nb.setContent(a.id, linkTo(b.id, "B"));
+    expect(nb.linksFrom(a.id)).toEqual([b.id]);
+    expect(nb.backlinks(b.id)).toEqual([a.id]);
+    nb.setContent(a.id, para("no more link"));
+    expect(nb.backlinks(b.id)).toEqual([]);
+  });
+
+  it("locks and unlocks a page", async () => {
+    const nb = await open();
+    const p = nb.createPage({ title: "Recipe" });
+    nb.updatePage(p.id, { locked: true });
+    expect(nb.getPage(p.id)!.locked).toBe(true);
+    nb.updatePage(p.id, { locked: false });
+    expect(nb.getPage(p.id)!.locked).toBe(false);
+  });
+
+  it("keeps the earlier version of a page and can put it back", async () => {
+    const nb = await open();
+    const p = nb.createPage({ title: "Essay" });
+    nb.setContent(p.id, para("first draft"));
+    nb.setContent(p.id, para("second draft")); // first edit session: keeps "first draft"
+    await new Promise((r) => setTimeout(r, 10));
+    const versions = await nb.history(p.id);
+    expect(versions.map((v) => v.content)).toEqual([para("first draft")]);
+    await nb.restoreVersion(p.id, versions[0].content);
+    expect(nb.getContent(p.id)).toEqual(para("first draft"));
+    expect((await nb.history(p.id)).map((v) => v.content)).toContainEqual(para("second draft"));
+  });
+});

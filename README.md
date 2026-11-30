@@ -31,6 +31,7 @@ npm run desktop          # build and open the desktop app
 npm run desktop:dev      # same, but reloads as you edit code
 npm run package:mac      # make release/Notebook-<version>-<arch>.dmg (Apple Silicon + Intel)
 npm run package:win      # make a Windows installer (best built on Windows)
+npm run install:mac      # rebuild and put Notebook.app in Applications (quit the app first)
 ```
 
 The desktop app keeps notes in `~/Documents/Notebook` (Settings → *Change folder…*). Pick a
@@ -63,6 +64,16 @@ it instead* on the welcome screen and choose the .zip.
 - **Home**: today's calendar events, tasks due in the next 7 days (tick to finish), recent pages
 - **Search**: `⌘K` searches titles and page text
 - **Import from Notion**: sidebar **+** → *Import from Notion* with Notion's "Markdown & CSV" export
+- **Page links**: type `@` to link to another page (or make a new one). Pages show what links to them.
+- **Graph**: a map of all your pages and how they connect (sidebar → *Graph*), like Obsidian
+- **Drawing**: `/draw` adds a sketch block (pen, highlighter, eraser, colors, resizable)
+- **Combined views**: + → *Combined view* shows rows from several databases together, with
+  matching columns merged (e.g. every task from every list on one calendar). Edits go back to
+  each row's own database.
+- **Repeating tasks**: in a date, choose *Repeat*. Marking the task done makes the next one.
+- **Version history**: ••• → *Version history* (last 50 versions per page, kept on your computer)
+- **Lock**: ••• → *Lock page* stops accidental edits (databases: columns and views)
+- **Colors**: Settings → *Colors* for the accent color and your own tag colors (with ready-made palettes)
 - **Trash** with restore, light/dark mode, `⌘\` toggles the sidebar
 
 ## Google Calendar on the website

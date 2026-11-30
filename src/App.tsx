@@ -8,6 +8,7 @@ import { PageView } from "./views/PageView.tsx";
 import { Home } from "./views/Home.tsx";
 import { Trash } from "./views/Trash.tsx";
 import { Settings } from "./views/Settings.tsx";
+import { GraphView } from "./views/GraphView.tsx";
 import { StartScreen } from "./views/StartScreen.tsx";
 import { BackupReminder } from "./components/BackupReminder.tsx";
 import { start, type StartState } from "./engine/workspace.ts";
@@ -94,6 +95,8 @@ function Workspace() {
           <Trash />
         ) : route.name === "settings" ? (
           <Settings />
+        ) : route.name === "graph" ? (
+          <GraphView key={route.focus ?? ""} focus={route.focus} />
         ) : (
           <Home />
         )}

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Ellipsis, FileText, Plus, Smile, Trash2 } from "lucide-react";
+import { Ellipsis, FileText, History, Lock, LockOpen, Network, Plus, Smile, Trash2 } from "lucide-react";
 import { ancestors, displayTitle, isRow, sidebarChildren, useStore } from "../store.ts";
 import { PageIcon } from "../components/PageIcon.tsx";
 import { isDone } from "../lib/query.ts";
+import { repeatKey } from "../lib/recurrence.ts";
 import { newProperty } from "../lib/schemaOps.ts";
 import { navigate, pageHref } from "../lib/router.ts";
 import { IconPicker } from "../components/IconPicker.tsx";
@@ -13,6 +14,8 @@ import { PropertyMenu } from "../components/PropertyMenu.tsx";
 import { useDatabase } from "../components/useDatabase.ts";
 import { Editor } from "../components/Editor.tsx";
 import { DatabaseView } from "./DatabaseView.tsx";
+import { HistoryDialog } from "../components/HistoryDialog.tsx";
+import { notebook } from "../engine/workspace.ts";
 
 export function PageView({ id }: { id: string }) {
   const pages = useStore((s) => s.pages);
@@ -20,12 +23,27 @@ export function PageView({ id }: { id: string }) {
   const update = useStore((s) => s.update);
   const iconPop = usePopover();
   const menuPop = usePopover();
+  const [showHistory, setShowHistory] = useState(false);
+  // Restoring a version: close the editor first (so it saves what you typed), then put the
+  // old version back, then open the editor again.
+  const [restoring, setRestoring] = useState<unknown[] | null>(null);
+  useEffect(() => {
+    if (!restoring) return;
+    void notebook()
+      .restoreVersion(id, restoring)
+      .then(() => setRestoring(null));
+  }, [restoring, id]);
 
   if (!page) return <div className="page-missing">This page doesn't exist (or was deleted forever).</div>;
 
   const crumbs = ancestors(pages, id);
   const row = isRow(page, pages);
   const children = page.kind === "page" ? sidebarChildren(pages, id) : [];
+  const locked = page.locked === true;
+  const linkedFrom = notebook()
+    .backlinks(id)
+    .map((x) => pages[x])
+    .filter(Boolean);
 
   return (
     <div className="page-view">
@@ -43,6 +61,11 @@ export function PageView({ id }: { id: string }) {
             <span><PageIcon page={page} /></span> {displayTitle(page)}
           </span>
         </nav>
+        {locked && (
+          <button className="lock-badge" onClick={() => update(id, { locked: false })} title="Click to unlock">
+            <Lock size={13} /> Locked
+          </button>
+        )}
         <span className="topbar-meta">
           Edited {new Date(page.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
         </span>
@@ -50,7 +73,31 @@ export function PageView({ id }: { id: string }) {
           <Ellipsis size={18} />
         </button>
         {menuPop.anchor && (
-          <Popover anchor={menuPop.anchor} onClose={menuPop.close} align="end" width={220}>
+          <Popover anchor={menuPop.anchor} onClose={menuPop.close} align="end" width={240}>
+            <MenuItem
+              icon={locked ? <LockOpen size={14} /> : <Lock size={14} />}
+              onClick={() => {
+                update(id, { locked: !locked });
+                menuPop.close();
+              }}
+            >
+              {locked ? "Unlock page" : page.kind === "database" ? "Lock columns and views" : "Lock page"}
+            </MenuItem>
+            {page.kind === "page" && (
+              <MenuItem
+                icon={<History size={14} />}
+                onClick={() => {
+                  setShowHistory(true);
+                  menuPop.close();
+                }}
+              >
+                Version history
+              </MenuItem>
+            )}
+            <MenuItem icon={<Network size={14} />} onClick={() => navigate(`#/graph?focus=${id}`)}>
+              Show in graph
+            </MenuItem>
+            <div className="menu-sep" />
             <MenuItem
               danger
               icon={<Trash2 size={14} />}
@@ -69,13 +116,15 @@ export function PageView({ id }: { id: string }) {
       <div className={`page-body ${page.kind === "database" ? "wide" : ""}`}>
         <div className="page-head">
           {page.icon ? (
-            <button className="page-icon" onClick={(e) => iconPop.open(e.currentTarget)}>
+            <button className="page-icon" disabled={locked} onClick={(e) => iconPop.open(e.currentTarget)}>
               {page.icon}
             </button>
           ) : (
-            <button className="add-icon" onClick={(e) => iconPop.open(e.currentTarget)}>
-              <Smile size={14} /> Add icon
-            </button>
+            !locked && (
+              <button className="add-icon" onClick={(e) => iconPop.open(e.currentTarget)}>
+                <Smile size={14} /> Add icon
+              </button>
+            )
           )}
           <IconPicker
             anchor={iconPop.anchor}
@@ -87,16 +136,17 @@ export function PageView({ id }: { id: string }) {
             value={page.title}
             onChange={(title) => update(id, { title })}
             placeholder={page.kind === "database" ? "Untitled database" : "Untitled"}
+            readOnly={locked}
           />
         </div>
 
-        {row && page.parentId && <RowProperties rowId={id} dbId={page.parentId} />}
+        {row && page.parentId && <RowProperties rowId={id} dbId={page.parentId} readOnly={locked} />}
 
         {page.kind === "database" ? (
           <DatabaseView key={id} dbId={id} />
         ) : (
           <>
-            <Editor pageId={id} />
+            {!restoring && <Editor pageId={id} readOnly={locked} />}
             {children.length > 0 && (
               <div className="subpages">
                 {children.map((c) => (
@@ -109,7 +159,22 @@ export function PageView({ id }: { id: string }) {
             )}
           </>
         )}
+
+        {linkedFrom.length > 0 && (
+          <div className="backlinks">
+            <div className="backlinks-head">Linked from</div>
+            {linkedFrom.map((p) => (
+              <a key={p.id} className="subpage" href={pageHref(p.id)}>
+                <span className="subpage-icon">{p.icon ?? <FileText size={16} />}</span>
+                {displayTitle(p)}
+              </a>
+            ))}
+          </div>
+        )}
       </div>
+      {showHistory && (
+        <HistoryDialog pageId={id} onClose={() => setShowHistory(false)} onRestore={setRestoring} />
+      )}
     </div>
   );
 }
@@ -118,10 +183,12 @@ function TitleInput({
   value,
   onChange,
   placeholder,
+  readOnly,
 }: {
   value: string;
   onChange: (v: string) => void;
   placeholder: string;
+  readOnly?: boolean;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState(value);
@@ -144,6 +211,7 @@ function TitleInput({
       ref={ref}
       className="page-title"
       rows={1}
+      readOnly={readOnly}
       value={draft}
       placeholder={placeholder}
       onChange={(e) => {
@@ -162,7 +230,7 @@ function TitleInput({
   );
 }
 
-function RowProperties({ rowId, dbId }: { rowId: string; dbId: string }) {
+function RowProperties({ rowId, dbId, readOnly }: { rowId: string; dbId: string; readOnly?: boolean }) {
   const dbApi = useDatabase(dbId);
   const { schema, setSchema, setValue, addOption } = dbApi;
   const row = useStore((s) => s.pages[rowId]);
@@ -170,7 +238,7 @@ function RowProperties({ rowId, dbId }: { rowId: string; dbId: string }) {
   if (!row) return null;
   const menuProp = menu && schema.properties.find((p) => p.id === menu.id);
   return (
-    <div className="row-props">
+    <div className={`row-props ${readOnly ? "readonly" : ""}`}>
       {schema.properties.map((p) => (
         <div className="row-prop" key={p.id}>
           <button className="row-prop-label" onClick={(e) => setMenu({ id: p.id, anchor: e.currentTarget })}>
@@ -184,11 +252,17 @@ function RowProperties({ rowId, dbId }: { rowId: string; dbId: string }) {
               onAddOption={(name) => addOption(p.id, name)}
               variant="panel"
               warnOverdue={!isDone(row, schema)}
+              {...(p.type === "date"
+                ? {
+                    repeat: row.props[repeatKey(p.id)],
+                    onRepeat: (v: string | null) => setValue(rowId, repeatKey(p.id), v),
+                  }
+                : {})}
             />
           </div>
         </div>
       ))}
-      <button
+      {!readOnly && <button
         className="add-prop"
         onClick={(e) => {
           const prop = newProperty(schema);
@@ -197,7 +271,7 @@ function RowProperties({ rowId, dbId }: { rowId: string; dbId: string }) {
         }}
       >
         <Plus size={14} /> Add a property
-      </button>
+      </button>}
       {menu && menuProp && (
         <PropertyMenu anchor={menu.anchor} prop={menuProp} dbApi={dbApi} onClose={() => setMenu(null)} />
       )}

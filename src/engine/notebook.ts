@@ -56,6 +56,9 @@ export class Notebook {
   private recs = new Map<string, Rec>();
   private metaCache = new Map<string, PageMeta | null>();
   private textCache = new Map<string, string>();
+  private linkCache = new Map<string, string[]>();
+  private lastSnapshot = new Map<string, number>();
+  private historyWrites = new Map<string, Promise<void>>();
   private listeners = new Set<(origin: "local" | "remote") => void>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saving: Promise<void> = Promise.resolve();
@@ -121,6 +124,7 @@ export class Notebook {
         createdAt: (val("createdAt") as string) ?? stampToIso(latest),
         updatedAt: stampToIso(latest),
         trashedAt: (val("trashedAt") as string | null) ?? null,
+        locked: val("locked") === true,
       };
     }
     this.metaCache.set(id, meta);
@@ -174,7 +178,10 @@ export class Notebook {
     if (!r) this.recs.set(id, (r = new Map()));
     r.set(field, b === undefined ? { v, t } : { v, t, b });
     this.metaCache.delete(id);
-    if (field === "content") this.textCache.delete(id);
+    if (field === "content") {
+      this.textCache.delete(id);
+      this.linkCache.delete(id);
+    }
   }
 
   private changed(origin: "local" | "remote") {
@@ -224,7 +231,7 @@ export class Notebook {
     const r = this.live(id);
     if (!r) return null;
     const t = this.clock.tick();
-    for (const f of ["parentId", "title", "icon", "schema", "position"] as const) {
+    for (const f of ["parentId", "title", "icon", "schema", "position", "locked"] as const) {
       if (f in patch && !same(r.get(f)?.v, patch[f])) this.set(id, f, patch[f] ?? null, t);
     }
     if (patch.props) {
@@ -243,6 +250,12 @@ export class Notebook {
     if (!r) return false;
     const prev = r.get("content");
     if (prev && same(prev.v, content)) return true;
+    // Keep the version from before each editing session (at most one every 10 minutes).
+    const now = Date.now();
+    if (prev && Array.isArray(prev.v) && prev.v.length && now - (this.lastSnapshot.get(id) ?? 0) > 10 * 60_000) {
+      this.lastSnapshot.set(id, now);
+      void this.saveVersion(id, prev.v as unknown[], prev.t);
+    }
     this.set(id, "content", content, this.clock.tick(), prev?.t ?? "");
     this.changed("local");
     return true;
@@ -300,6 +313,78 @@ export class Notebook {
     return ids;
   }
 
+  // ---------- links between pages ----------
+
+  /** Pages this page links to (with @ links, or links copied from Notion). */
+  linksFrom(id: string): string[] {
+    if (!this.linkCache.has(id)) {
+      const out = new Set<string>();
+      const walk = (node: unknown) => {
+        if (Array.isArray(node)) return node.forEach(walk);
+        if (node && typeof node === "object") {
+          const o = node as Record<string, unknown>;
+          if (typeof o.href === "string") {
+            const m = o.href.match(/^#\/p\/([^/?#]+)/);
+            if (m && m[1] !== id) out.add(m[1]);
+          }
+          for (const k of ["content", "children", "rows", "cells"]) if (k in o) walk(o[k]);
+        }
+      };
+      walk(this.getContent(id) ?? []);
+      this.linkCache.set(id, [...out]);
+    }
+    return this.linkCache.get(id)!;
+  }
+
+  /** Pages that link to this page. */
+  backlinks(id: string): string[] {
+    return this.listPages()
+      .filter((p) => !p.trashedAt && this.linksFrom(p.id).includes(id))
+      .map((p) => p.id);
+  }
+
+  // ---------- page history ----------
+  // Earlier versions of each page body are kept next to the notebook in history/<page>.json
+  // (on this device only; they aren't synced). The newest 50 versions per page are kept.
+
+  private saveVersion(id: string, content: unknown[], stamp: string): Promise<void> {
+    const prev = this.historyWrites.get(id) ?? Promise.resolve();
+    const next = prev.then(async () => {
+      try {
+        const list = await this.history(id);
+        if (list[0]?.content && same(list[0].content, content)) return;
+        list.unshift({ at: stampToIso(stamp), content });
+        await this.storage.writeFile(
+          `history/${id}.json`,
+          new Blob([JSON.stringify(list.slice(0, 50))], { type: "application/json" }),
+        );
+      } catch {
+        /* history is a nice-to-have; never block saving */
+      }
+    });
+    this.historyWrites.set(id, next);
+    return next;
+  }
+
+  /** Earlier versions of a page body, newest first. */
+  async history(id: string): Promise<{ at: string; content: unknown[] }[]> {
+    const blob = await this.storage.readFile(`history/${id}.json`);
+    if (!blob) return [];
+    try {
+      return JSON.parse(await blob.text());
+    } catch {
+      return [];
+    }
+  }
+
+  /** Puts an earlier version back (the current one is kept in history first). */
+  async restoreVersion(id: string, content: unknown[]) {
+    const cur = this.recs.get(id)?.get("content");
+    if (cur && Array.isArray(cur.v) && cur.v.length) await this.saveVersion(id, cur.v as unknown[], cur.t);
+    this.lastSnapshot.set(id, Date.now());
+    this.setContent(id, content);
+  }
+
   // ---------- files (images) ----------
 
   /** Saves an image next to the notebook and returns the address to put in a page. */
@@ -352,6 +437,7 @@ export class Notebook {
           this.recs.set(id, new Map([["deleted", { v: true, t: fields.deleted[1] }]]));
           this.metaCache.delete(id);
           this.textCache.delete(id);
+          this.linkCache.delete(id);
           changed = true;
         }
         continue;

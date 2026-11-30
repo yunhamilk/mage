@@ -2,10 +2,11 @@
 import { useState } from "react";
 import { EyeOff, Trash2, X, Plus } from "lucide-react";
 import type { Property, PropertyType, SelectOption, StatusGroup } from "../lib/types.ts";
-import { COLORS, TYPE_LABELS, changeType, hasOptions, nextColor, removeProperty, updateProperty } from "../lib/schemaOps.ts";
+import { TYPE_LABELS, changeType, hasOptions, nextColor, removeProperty, updateProperty } from "../lib/schemaOps.ts";
 import { newId } from "../lib/templates.ts";
 import { useStore } from "../store.ts";
-import { Popover } from "./Popover.tsx";
+import { Popover, usePopover } from "./Popover.tsx";
+import { ColorPicker, ColorSwatch, myColors } from "./ColorPicker.tsx";
 import { PropIcon } from "./PropIcon.tsx";
 import type { DatabaseApi } from "./useDatabase.ts";
 
@@ -96,7 +97,7 @@ export function PropertyMenu({
                     {
                       id: newId(),
                       name: `Option ${options.length + 1}`,
-                      color: nextColor(options),
+                      color: nextColor(options, myColors().map((c) => c.color)),
                       ...(prop.type === "status" ? { group: "todo" as const } : {}),
                     },
                   ])
@@ -150,20 +151,20 @@ function OptionRow({
   onChange: (p: Partial<SelectOption>) => void;
   onDelete: () => void;
 }) {
+  const colorPop = usePopover();
   return (
     <div className="option-row">
-      <select
-        className={`color-select c-${option.color}`}
-        value={option.color}
-        onChange={(e) => onChange({ color: e.target.value as SelectOption["color"] })}
-        title="Color"
-      >
-        {COLORS.map((c) => (
-          <option key={c} value={c}>
-            {c}
-          </option>
-        ))}
-      </select>
+      <button className="swatch-btn" title="Color" onClick={(e) => colorPop.toggle(e.currentTarget)}>
+        <ColorSwatch color={option.color} />
+      </button>
+      {colorPop.anchor && (
+        <ColorPicker
+          anchor={colorPop.anchor}
+          value={option.color}
+          onPick={(color) => onChange({ color })}
+          onClose={colorPop.close}
+        />
+      )}
       <input
         className="bare-input"
         value={option.name}

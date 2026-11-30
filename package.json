@@ -12,7 +12,8 @@
     "desktop": "vite build && electron .",
     "desktop:dev": "concurrently -k -n web,app \"vite\" \"wait-on http://localhost:5174 && NOTEBOOK_DEV_URL=http://localhost:5174 electron .\"",
     "package:mac": "vite build && electron-builder --mac",
-    "package:win": "vite build && electron-builder --win"
+    "package:win": "vite build && electron-builder --win",
+    "install:mac": "vite build && electron-builder --mac dir --arm64 && rm -rf /Applications/Notebook.app && cp -R release/mac-arm64/Notebook.app /Applications/"
   },
   "devDependencies": {
     "@blocknote/core": "^0.57.0",
@@ -20,15 +21,18 @@
     "@blocknote/react": "^0.57.0",
     "@mantine/core": "^9.8.3",
     "@mantine/hooks": "^9.8.3",
+    "@types/d3-force": "^3.0.10",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "concurrently": "^10.0.7",
+    "d3-force": "^3.0.1",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
     "fflate": "^0.8.3",
     "lucide-react": "^1.84.0",
+    "perfect-freehand": "^1.2.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",

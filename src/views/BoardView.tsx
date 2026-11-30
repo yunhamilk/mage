@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import type { PageMeta, View } from "../lib/types.ts";
 import { groupRows, isDone } from "../lib/query.ts";
+import { repeatKey } from "../lib/recurrence.ts";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
 import { navigate, pageHref } from "../lib/router.ts";
 import { Chip, PropValue } from "../components/PropValue.tsx";
@@ -21,6 +22,7 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
         <p>A board groups cards by a Select or Status property.</p>
         <button
           className="btn"
+          hidden={dbApi.combined || dbApi.locked}
           onClick={() => {
             const prop = newProperty(schema, "status");
             setSchema(
@@ -96,6 +98,7 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                         onAddOption={(name) => addOption(p.id, name)}
                         variant="card"
                         warnOverdue={!isDone(r, schema)}
+                        repeat={p.type === "date" ? r.props[repeatKey(p.id)] : undefined}
                       />
                     </div>
                   );

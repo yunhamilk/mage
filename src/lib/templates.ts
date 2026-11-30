@@ -112,6 +112,28 @@ export const TEMPLATES: Template[] = [
     },
   },
   {
+    id: "combined",
+    name: "Combined view",
+    icon: "🔀",
+    description: "See rows from several databases together, e.g. every task on one calendar.",
+    build() {
+      return {
+        page: {
+          id: newId(),
+          kind: "database",
+          title: "",
+          icon: null,
+          schema: {
+            properties: [],
+            sources: [],
+            views: [makeView("table", "All"), makeView("calendar", "Calendar", { showGoogleEvents: true })],
+          },
+        },
+        rows: [],
+      };
+    },
+  },
+  {
     id: "empty",
     name: "Empty database",
     icon: "🗃️",

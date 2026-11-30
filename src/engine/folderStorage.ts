@@ -38,6 +38,12 @@ async function write(dir: FileSystemDirectoryHandle, name: string, data: Blob | 
 
 function folderStorage(dir: DirHandle): Storage {
   const uploads = () => dir.getDirectoryHandle("uploads", { create: true });
+  const sub = (name: string) => {
+    const i = name.lastIndexOf("/");
+    return i < 0
+      ? Promise.resolve({ folder: dir as FileSystemDirectoryHandle, file: name })
+      : dir.getDirectoryHandle(name.slice(0, i), { create: true }).then((folder) => ({ folder, file: name.slice(i + 1) }));
+  };
   return {
     kind: "folder",
     label: `Folder "${dir.name}"`,
@@ -45,16 +51,15 @@ function folderStorage(dir: DirHandle): Storage {
     writeNotebook: (json) => write(dir, "notebook.json", json),
     async readFile(name) {
       try {
-        const [folder, file] = name.split("/");
-        const d = folder === "uploads" ? await uploads() : dir;
-        return await (await d.getFileHandle(file ?? folder)).getFile();
+        const { folder, file } = await sub(name);
+        return await (await folder.getFileHandle(file)).getFile();
       } catch {
         return null;
       }
     },
     async writeFile(name, data) {
-      const [folder, file] = name.split("/");
-      await write(folder === "uploads" ? await uploads() : dir, file ?? folder, data);
+      const { folder, file } = await sub(name);
+      await write(folder, file, data);
     },
     async listFiles() {
       const out: string[] = [];

@@ -1,6 +1,8 @@
 // Shows and edits one property value (a table cell, a card line, or a row-page field).
 import { useEffect, useRef, useState } from "react";
-import { Check, ExternalLink, X } from "lucide-react";
+import { Check, ExternalLink, Repeat, X } from "lucide-react";
+import { REPEAT_LABELS, type Repeat as RepeatKind } from "../lib/recurrence.ts";
+import { chipStyle } from "../lib/palette.ts";
 import type { Property, PropertyValue, SelectOption } from "../lib/types.ts";
 import { addDays, formatDate, relativeDay, dayOf, timeOf, today } from "../lib/dates.ts";
 import { Popover, usePopover } from "./Popover.tsx";
@@ -15,11 +17,14 @@ interface Props {
   variant: Variant;
   /** Highlight overdue dates (used for tasks that aren't done). */
   warnOverdue?: boolean;
+  /** Date columns in a database row: how the date repeats, and how to change it. */
+  repeat?: PropertyValue;
+  onRepeat?: (v: string | null) => void;
 }
 
 export function Chip({ option, onRemove }: { option: SelectOption; onRemove?: () => void }) {
   return (
-    <span className={`chip c-${option.color} ${option.group ? "status" : ""}`}>
+    <span className={`chip ${chipStyle(option.color).className} ${option.group ? "status" : ""}`} style={chipStyle(option.color).style}>
       {option.group && <span className="chip-dot" />}
       {option.name || "Untitled"}
       {onRemove && (
@@ -250,11 +255,22 @@ function OptionPicker(p: {
   );
 }
 
-function DateValue({ value, onChange, variant, warnOverdue }: Props) {
+function DateValue({ value, onChange, variant, warnOverdue, repeat, onRepeat }: Props) {
   const pop = usePopover();
   const v = typeof value === "string" && value ? value : null;
   const overdue = warnOverdue && v && dayOf(v) < today();
-  const label = v ? (variant === "card" ? relativeDay(v) : formatDate(v)) : null;
+  const repeating = typeof repeat === "string" && repeat in REPEAT_LABELS;
+  const text = v ? (variant === "card" ? relativeDay(v) : formatDate(v)) : null;
+  const label = text && (
+    <>
+      {text}
+      {repeating && (
+        <span className="repeat-mark" title={REPEAT_LABELS[repeat as RepeatKind]}>
+          <Repeat size={11} />
+        </span>
+      )}
+    </>
+  );
 
   if (variant === "card")
     return label ? <span className={`card-date ${overdue ? "overdue" : ""}`}>{label}</span> : null;
@@ -270,7 +286,14 @@ function DateValue({ value, onChange, variant, warnOverdue }: Props) {
         {label ?? (variant === "panel" ? <span className="placeholder">Empty</span> : "")}
       </div>
       {pop.anchor && (
-        <DatePicker anchor={pop.anchor} value={v} onChange={onChange} onClose={pop.close} />
+        <DatePicker
+          anchor={pop.anchor}
+          value={v}
+          onChange={onChange}
+          onClose={pop.close}
+          repeat={repeating ? (repeat as string) : null}
+          onRepeat={onRepeat}
+        />
       )}
     </>
   );
@@ -281,11 +304,15 @@ export function DatePicker({
   value,
   onChange,
   onClose,
+  repeat,
+  onRepeat,
 }: {
   anchor: HTMLElement;
   value: string | null;
   onChange: (v: string | null) => void;
   onClose: () => void;
+  repeat?: string | null;
+  onRepeat?: (v: string | null) => void;
 }) {
   const day = value ? dayOf(value) : "";
   const time = value ? timeOf(value) : null;
@@ -315,6 +342,26 @@ export function DatePicker({
             value={time}
             onChange={(e) => set(day, e.target.value || null)}
           />
+        )}
+        {onRepeat && (
+          <label className="repeat-row">
+            <Repeat size={14} />
+            <select
+              className="select sm"
+              value={repeat ?? ""}
+              onChange={(e) => {
+                if (e.target.value && !day) set(today(), time);
+                onRepeat(e.target.value || null);
+              }}
+            >
+              <option value="">Doesn't repeat</option>
+              {(Object.keys(REPEAT_LABELS) as RepeatKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {REPEAT_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
         <div className="date-quick">
           <button className="btn ghost sm" onClick={() => set(today(), time)}>

@@ -4,6 +4,8 @@ import { create } from "zustand";
 import { api } from "./lib/api.ts";
 import type { NewPage, PageMeta, PagePatch } from "./lib/types.ts";
 import { notebook } from "./engine/workspace.ts";
+import { isDone } from "./lib/query.ts";
+import { nextOccurrence, withoutRepeat } from "./lib/recurrence.ts";
 
 interface State {
   pages: Record<string, PageMeta>;
@@ -49,8 +51,21 @@ export const useStore = create<State>((set) => ({
   },
 
   update(id, patch) {
-    const page = notebook().updatePage(id, patch);
-    if (page) set((s) => ({ pages: { ...s.pages, [id]: page } }));
+    const nb = notebook();
+    const before = nb.getPage(id);
+    const page = nb.updatePage(id, patch);
+    if (!page) return;
+    set((s) => ({ pages: { ...s.pages, [id]: page } }));
+    // A repeating task that was just finished makes its next one.
+    const schema = page.parentId ? nb.getPage(page.parentId)?.schema : null;
+    if (patch.props && before && schema && !isDone(before, schema) && isDone(page, schema)) {
+      const next = nextOccurrence(page, schema);
+      if (next) {
+        const made = nb.createPage({ ...next, content: nb.getContent(id) ?? [] });
+        const finished = nb.updatePage(id, { props: withoutRepeat(page) })!;
+        set((s) => ({ pages: { ...s.pages, [id]: finished, [made.id]: made } }));
+      }
+    }
   },
 
   async trash(id) {

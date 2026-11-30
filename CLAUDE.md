@@ -27,6 +27,16 @@ calendar overlay, Notion import. Local-first: no server; each user's notes stay 
 - Images in pages are stored as `notebook://uploads/<name>` and resolved by `resolveFileUrl`.
 - A row is a page whose parent is a `database` page; row values are fields `p:<propertyId>`.
 
+## Features worth knowing about
+- Page links are BlockNote links with href `#/p/<id>`; `Notebook.linksFrom/backlinks` read them (graph, "Linked from").
+  main.tsx swallows mouse events on these links before the editor sees them; letting ProseMirror handle
+  the press while the page unmounts froze the tab.
+- Combined views: a database whose schema has `sources`; `src/lib/combine.ts` merges columns by name+type and
+  `useDatabase` writes edits back to the source rows. Its own schema only stores views/sources.
+- Repeating tasks: row prop `<datePropId>:repeat`; `store.update` makes the next row when a row becomes done.
+- Version history: `history/<pageId>.json` in storage (device-only, not synced).
+- Custom colors: OptionColor can be "#rrggbb"; palette + accent are notebook settings (`palette.custom`, `theme.accent`).
+
 ## Desktop app
 - `electron/main.cjs` + `preload.cjs` expose `window.notebookDesktop` (file ops limited to the notebook
   folder, plus `fetchText` for .ics links). Test with NOTEBOOK_HIDDEN=1 NOTEBOOK_PROFILE=… NOTEBOOK_FOLDER=…

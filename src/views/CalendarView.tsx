@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Repeat } from "lucide-react";
+import { repeatKey } from "../lib/recurrence.ts";
 import type { PageMeta, View } from "../lib/types.ts";
 import { isDone } from "../lib/query.ts";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
@@ -61,6 +62,7 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
         <p>A calendar places pages on the days in a Date property.</p>
         <button
           className="btn"
+          hidden={dbApi.combined || dbApi.locked}
           onClick={() => {
             const prop = newProperty(schema, "date");
             setSchema(
@@ -185,6 +187,7 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
                     onClick={() => navigate(pageHref(r.id))}
                   >
                     {r.icon && <span>{r.icon}</span>}
+                    {r.props[repeatKey(dateProp.id)] && <Repeat size={11} className="cal-repeat" />}
                     {time && <span className="cal-time">{formatTime(time)}</span>}
                     <span className="cal-label">{r.title || "Untitled"}</span>
                   </div>

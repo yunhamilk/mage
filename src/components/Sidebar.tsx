@@ -6,6 +6,7 @@ import {
   FilePlus,
   FileText,
   House,
+  Network,
   Plus,
   Search,
   Settings,
@@ -138,6 +139,9 @@ export function Sidebar({ route, onSearch }: { route: Route; onSearch: () => voi
       </button>
       <a className={`side-link ${route.name === "home" ? "active" : ""}`} href="#/">
         <House size={16} /> Home
+      </a>
+      <a className={`side-link ${route.name === "graph" ? "active" : ""}`} href="#/graph">
+        <Network size={16} /> Graph
       </a>
 
       <div
