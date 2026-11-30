@@ -106,21 +106,26 @@ place you choose; every device merges the others' files. No server is involved.
   Google Drive for desktop → *My Drive/Mage sync* to share with the website), then Settings →
   *This folder is synced*.
 
-## Publishing the website (GitHub Pages, free)
+## Publishing the website (Cloudflare Pages, free, works with a private repo)
 
-1. Make a GitHub repository and push this folder to it (`main` branch).
-2. Repo → Settings → Pages → Source: **GitHub Actions**. `.github/workflows/deploy.yml` builds,
-   tests and publishes on every push to `main`.
-3. Optional: Repo → Settings → Secrets and variables → Actions → **Variables** →
-   `VITE_GOOGLE_CLIENT_ID` = your Google OAuth client ID. Add the site's address (for example
-   `https://<you>.github.io`) under *Authorized JavaScript origins* in Google Cloud.
+1. Push this folder to a **private** GitHub repository (`main` branch).
+2. Sign up free at dash.cloudflare.com → **Workers & Pages → Create → Pages → Connect to Git**.
+   Let Cloudflare see only this repository, then:
+   - Build command: `npm run build`
+   - Build output directory: `dist`
+   - Environment variable: `VITE_GOOGLE_CLIENT_ID` = your Google OAuth client ID (optional)
+3. **Save and Deploy.** The site appears at `https://<project>.pages.dev`, and every push to `main`
+   publishes again. Add that address under *Authorized JavaScript origins* in Google Cloud.
 
-The privacy policy is at `public/privacy.html` (published as `/privacy.html`).
+`.node-version` tells Cloudflare which Node to build with. `.github/workflows/check.yml` runs the
+tests on GitHub for every push. The privacy policy is at `public/privacy.html` (published as `/privacy.html`).
 
 ### Google verification checklist (to let anyone sign in)
 
-1. Google Auth Platform → **Branding**: app name, logo, support email, **homepage** (your site),
-   **privacy policy** (`…/privacy.html`), and **authorized domain** (verify it in Google Search Console).
+1. Google Auth Platform → **Branding**: app name, logo, support email, **homepage**
+   (`https://<project>.pages.dev`), **privacy policy** (`https://<project>.pages.dev/privacy.html`), and
+   **authorized domain** `<project>.pages.dev` (verify it in Google Search Console with the HTML-file method:
+   put the file in `public/` and push).
 2. **Data access**: `calendar.readonly` (sensitive) and `drive.file` (non-sensitive). For each, say
    why: "shows the user's events next to their tasks" and "saves the user's notebook to their own
    Drive so their devices can sync".
