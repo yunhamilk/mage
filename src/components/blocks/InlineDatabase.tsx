@@ -8,18 +8,26 @@ import { pageHref } from "../../lib/router.ts";
 import { DatabaseView } from "../../views/DatabaseView.tsx";
 import { PageIcon } from "../PageIcon.tsx";
 import { editorPage } from "../editorPage.ts";
+import type { View } from "../../lib/types.ts";
 
 function InlineDatabaseView({
+  blockId,
   dbId,
+  views,
   hostPage,
   editable,
   onChoose,
+  onViews,
   onRemove,
 }: {
+  blockId: string;
   dbId: string;
+  /** A linked database's own views (JSON), or "" until they're first changed here. */
+  views: string;
   hostPage: string | null;
   editable: boolean;
-  onChoose: (id: string) => void;
+  onChoose: (id: string, views: View[]) => void;
+  onViews: (views: View[]) => void;
   onRemove: () => void;
 }) {
   const pages = useStore((s) => s.pages);
@@ -35,7 +43,13 @@ function InlineDatabaseView({
         </div>
         <div className="task-choose-list">
           {dbs.map((db) => (
-            <button key={db.id} className="task-choose" disabled={!editable} onClick={() => onChoose(db.id)}>
+            <button
+              key={db.id}
+              className="task-choose"
+              disabled={!editable}
+              // A linked database starts with a copy of the database's views, then keeps its own.
+              onClick={() => onChoose(db.id, db.parentId === hostPage ? [] : (db.schema?.views ?? []))}
+            >
               <PageIcon page={db} size={14} /> {displayTitle(db)}
             </button>
           ))}
@@ -46,6 +60,8 @@ function InlineDatabaseView({
   }
 
   const db = pages[dbId];
+  // Shown somewhere other than its own page: this placement keeps its own views.
+  const linked = !!db && db.parentId !== hostPage;
   if (!db || db.trashedAt) {
     return (
       <div className="inline-db missing" contentEditable={false}>
@@ -72,24 +88,51 @@ function InlineDatabaseView({
           readOnly={!editable || db.locked}
           onChange={(e) => useStore.getState().update(db.id, { title: e.target.value })}
         />
+        {linked && (
+          <span className="linked-tag" title="Tabs, filters and sorts here are this page's own. Columns and rows are shared with the database.">
+            Linked view
+          </span>
+        )}
         <a className="task-db" href={pageHref(db.id)} title="Open full page">
           Open <ArrowUpRight size={12} />
         </a>
       </div>
-      <DatabaseView dbId={db.id} contextPageId={hostPage} />
+      <DatabaseView
+        dbId={db.id}
+        contextPageId={hostPage}
+        placement={linked ? { id: blockId, views: ownViews(views), setViews: (v) => editable && onViews(v) } : undefined}
+      />
     </div>
   );
 }
 
+/** A placement's saved views, or null when it has none of its own yet. */
+function ownViews(json: string): View[] | null {
+  if (!json) return null;
+  try {
+    const v = JSON.parse(json) as unknown;
+    return Array.isArray(v) && v.length && v.every((x) => x && typeof x === "object" && typeof (x as View).id === "string")
+      ? (v as View[])
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export const InlineDatabaseBlock = createReactBlockSpec(
-  { type: "database", propSchema: { dbId: { default: "" } }, content: "none" },
+  { type: "database", propSchema: { dbId: { default: "" }, views: { default: "" } }, content: "none" },
   {
     render: ({ block, editor }) => (
       <InlineDatabaseView
+        blockId={block.id}
         dbId={block.props.dbId}
+        views={block.props.views}
         hostPage={editorPage(editor)}
         editable={editor.isEditable}
-        onChoose={(dbId) => editor.updateBlock(block, { props: { dbId } })}
+        onChoose={(dbId, views) =>
+          editor.updateBlock(block, { props: { dbId, views: views.length ? JSON.stringify(views) : "" } })
+        }
+        onViews={(views) => editor.updateBlock(block, { props: { views: JSON.stringify(views) } })}
         onRemove={() => editor.removeBlocks([block])}
       />
     ),

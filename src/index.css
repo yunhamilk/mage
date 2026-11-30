@@ -1286,3 +1286,4 @@ body.row-dragging, body.row-dragging * { cursor: grabbing !important; user-selec
 .cell-setup, .cell-details { display: flex; flex-direction: column; gap: 6px; padding: 2px 4px 4px; }
 .cell-setup .field { display: flex; flex-direction: column; gap: 3px; font-size: 0.75rem; color: var(--text-2); }
 .cell-value { font-size: 1.375rem; font-weight: 600; font-variant-numeric: tabular-nums; word-break: break-word; }
+.linked-tag { font-size: 0.6875rem; color: var(--text-3); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; white-space: nowrap; cursor: default; }

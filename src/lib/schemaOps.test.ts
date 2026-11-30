@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeType, newProperty, removeProperty } from "./schemaOps.ts";
+import { changeType, newProperty, removeProperty, splitViews, updateView } from "./schemaOps.ts";
 import { makeView } from "./templates.ts";
 import type { DatabaseSchema, PageMeta } from "./types.ts";
 
@@ -42,5 +42,56 @@ describe("schemaOps", () => {
     const next = removeProperty(schema, "d");
     expect(next.views[0].dateProperty).toBeUndefined();
     expect(next.views[0].sorts).toEqual([]);
+  });
+
+  it("removing a property keeps the rest of the database's settings", () => {
+    const schema: DatabaseSchema = {
+      properties: [{ id: "d", name: "Due", type: "date" }],
+      views: [makeView("table", "Table")],
+      automations: [],
+      simpleRows: true,
+      defaultTemplate: "t1",
+    };
+    const next = removeProperty(schema, "d");
+    expect(next.simpleRows).toBe(true);
+    expect(next.defaultTemplate).toBe("t1");
+    expect(next.automations).toEqual([]);
+  });
+
+  describe("a linked database's own views", () => {
+    const real: DatabaseSchema = {
+      properties: [
+        { id: "s", name: "Status", type: "status" },
+        { id: "d", name: "Due", type: "date" },
+      ],
+      views: [makeView("table", "All stories", { sorts: [{ propertyId: "d", direction: "asc" }] })],
+      automations: [],
+    };
+    const own = [makeView("board", "This week", { groupBy: "s" })];
+    const shown = { ...real, views: own };
+
+    it("view changes stay with the placement", () => {
+      const next = updateView(shown, own[0].id, { name: "Episode 12" });
+      const out = splitViews(real, own, next);
+      expect(out.views?.[0].name).toBe("Episode 12");
+      expect(out.database).toBeNull();
+    });
+
+    it("column changes go to the database, without touching its views", () => {
+      const next = { ...shown, properties: [...real.properties, { id: "g", name: "Guest", type: "text" as const }] };
+      const out = splitViews(real, own, next);
+      expect(out.views).toBeNull();
+      expect(out.database?.properties.map((p) => p.id)).toEqual(["s", "d", "g"]);
+      expect(out.database?.views).toBe(real.views);
+    });
+
+    it("deleting a column clears it from both the placement's views and the database's", () => {
+      const out = splitViews(real, own, removeProperty({ ...shown, views: own }, "s"));
+      expect(out.views?.[0].groupBy).toBeUndefined();
+      const out2 = splitViews(real, own, removeProperty(shown, "d"));
+      expect(out2.database?.properties.map((p) => p.id)).toEqual(["s"]);
+      expect(out2.database?.views[0].sorts).toEqual([]);
+      expect(out2.database?.automations).toEqual([]);
+    });
   });
 });

@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import type { DatabaseSchema, Filter, FilterOp, PageMeta, Property, View, ViewType } from "../lib/types.ts";
 import { PAGE_REF, TITLE, VAR_PREFIX, queryRows, type QueryContext } from "../lib/query.ts";
-import { removeProperty, updateView } from "../lib/schemaOps.ts";
+import { removeProperty, splitViews, updateView } from "../lib/schemaOps.ts";
 import { makeView, newId } from "../lib/templates.ts";
 import { today } from "../lib/dates.ts";
 import { effectiveType } from "../lib/formula.ts";
@@ -66,7 +66,7 @@ const VIEW_NAMES: Record<ViewType, string> = {
   chart: "Chart",
 };
 
-// Which view tab you last had open, per database (remembered in this browser).
+// Which view tab you last had open, per database or per linked placement (remembered in this browser).
 const viewKey = (dbId: string) => `notebook.view.${dbId}`;
 function readView(dbId: string) {
   try {
@@ -83,14 +83,47 @@ function writeView(dbId: string, id: string) {
   }
 }
 
+/**
+ * A linked database (shown in a page other than its own) keeps its own views. `views` is null
+ * until they're first changed here; until then it shows the database's.
+ */
+export interface Placement {
+  /** Remembers which tab is open here (the block's id). */
+  id: string;
+  views: View[] | null;
+  setViews: (views: View[]) => void;
+}
+
 /** `contextPageId`: the page this database is shown inside (for "filter by this page"). */
-export function DatabaseView({ dbId, contextPageId = null }: { dbId: string; contextPageId?: string | null }) {
-  const dbApi = { ...useDatabase(dbId), contextPageId };
+export function DatabaseView({
+  dbId,
+  contextPageId = null,
+  placement,
+}: {
+  dbId: string;
+  contextPageId?: string | null;
+  placement?: Placement;
+}) {
+  const base = useDatabase(dbId);
+  const own = placement ? (placement.views?.length ? placement.views : base.schema.views) : null;
+  const dbApi = own
+    ? {
+        ...base,
+        contextPageId,
+        schema: { ...base.schema, views: own },
+        setSchema: (next: DatabaseSchema) => {
+          const out = splitViews(base.schema, own, next);
+          if (out.views) placement!.setViews(out.views);
+          if (out.database) base.setSchema(out.database);
+        },
+      }
+    : { ...base, contextPageId };
+  const viewSlot = placement ? `block.${placement.id}` : dbId;
   const pages = useStore((s) => s.pages);
   const varsVersion = useSharedValuesVersion();
   const ctx: QueryContext = { pageId: contextPageId, vars: sharedValueMap(), pages };
   const { schema, rows, setSchema } = dbApi;
-  const [activeId, setActiveId] = useState<string | null>(() => readView(dbId));
+  const [activeId, setActiveId] = useState<string | null>(() => readView(viewSlot) ?? (placement ? readView(dbId) : null));
   // A new combined view starts by choosing its databases; the list stays up until "Done".
   const [choosing, setChoosing] = useState(() => dbApi.combined && !dbApi.sources.length);
   const view = schema.views.find((v) => v.id === activeId) ?? schema.views[0];
@@ -101,7 +134,7 @@ export function DatabaseView({ dbId, contextPageId = null }: { dbId: string; con
   );
   const select = (id: string) => {
     setActiveId(id);
-    writeView(dbId, id);
+    writeView(viewSlot, id);
   };
 
   if (!view) return null;

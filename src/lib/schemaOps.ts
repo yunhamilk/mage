@@ -84,6 +84,8 @@ export function updateProperty(
 
 export function removeProperty(schema: DatabaseSchema, id: string): DatabaseSchema {
   return {
+    // Everything else about the database (automations, templates, combined sources…) stays.
+    ...schema,
     properties: schema.properties.filter((p) => p.id !== id),
     views: schema.views.map((v) => ({
       ...v,
@@ -94,6 +96,28 @@ export function removeProperty(schema: DatabaseSchema, id: string): DatabaseSche
       dateProperty: v.dateProperty === id ? undefined : v.dateProperty,
     })),
   };
+}
+
+/**
+ * A linked database (one shown in a page other than its own) keeps its own views: its own tabs,
+ * filters, sorts, board grouping… Everything else (columns, automations…) belongs to the database.
+ * Given the database's real settings, the placement's views and a change made through the
+ * placement, this says what goes where.
+ */
+export function splitViews(
+  real: DatabaseSchema,
+  own: View[],
+  next: DatabaseSchema,
+): { views: View[] | null; database: DatabaseSchema | null } {
+  const views = next.views !== own ? next.views : null;
+  const keys = new Set([...Object.keys(real), ...Object.keys(next)]) as Set<keyof DatabaseSchema>;
+  const changed = [...keys].some((k) => k !== "views" && next[k] !== real[k]);
+  if (!changed) return { views, database: null };
+  // Columns removed here are also cleared out of the database's own views.
+  let cleaned: DatabaseSchema = real;
+  const kept = new Set(next.properties.map((p) => p.id));
+  for (const p of real.properties) if (!kept.has(p.id)) cleaned = removeProperty(cleaned, p.id);
+  return { views, database: { ...next, views: cleaned.views } };
 }
 
 export function updateView(schema: DatabaseSchema, id: string, patch: Partial<View>): DatabaseSchema {

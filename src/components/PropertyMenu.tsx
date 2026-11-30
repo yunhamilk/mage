@@ -162,7 +162,10 @@ export function PropertyMenu({
           onClick={() => {
             if (confirm(`Delete the "${prop.name}" property? Its values will be lost.`)) {
               if (prop.type === "relation" && prop.relation?.reverseId) setTwoWay(prop, false, dbApi.db?.id);
-              setSchema(removeProperty(useStore.getState().pages[dbApi.db?.id ?? ""]?.schema ?? schema, prop.id));
+              // The columns as they are now (the line above may have changed the other side), with
+              // the views shown here (a linked database has its own).
+              const fresh = useStore.getState().pages[dbApi.db?.id ?? ""]?.schema ?? schema;
+              setSchema(removeProperty({ ...fresh, views: schema.views }, prop.id));
               onClose();
             }
           }}
