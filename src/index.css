@@ -820,6 +820,7 @@ code.inline { font: 0.75rem ui-monospace, Menlo, monospace; background: var(--bg
 .auto-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0; color: var(--text-2); font-size: 0.8125rem; }
 .auto-row .select { width: auto; }
 .auto-label { width: 44px; font-weight: 600; color: var(--text); }
+.step-hint { flex-basis: 100%; padding-left: 50px; color: var(--text-3); font-size: 0.75rem; }
 .input.sm { height: 28px; font-size: 0.8125rem; width: auto; }
 .grow { flex: 1; min-width: 160px; }
 .mono { font-family: ui-monospace, Menlo, monospace; font-size: 0.75rem; }

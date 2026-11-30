@@ -820,6 +820,12 @@ function CreateRowAction({
           <input type="checkbox" checked={act.open === true} onChange={(e) => onChange({ ...act, open: e.target.checked || undefined })} /> and open it
         </label>
       )}
+      {templates.length === 0 && act.databaseId && (
+        <span className="step-hint">
+          To start new pages from a template, first make one: open {displayTitle(useStore.getState().pages[act.databaseId])}, click
+          ▾ next to its New button, then New template. It then shows up here.
+        </span>
+      )}
     </>
   );
 }
