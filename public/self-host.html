@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mage · Your own sync server</title>
+<style>
+  :root { color-scheme: light dark; --t: #37352f; --m: rgba(55,53,47,.6); --bg: #fff; --b: rgba(55,53,47,.12); --code: rgba(55,53,47,.06); }
+  @media (prefers-color-scheme: dark) { :root { --t: rgba(255,255,255,.86); --m: rgba(255,255,255,.55); --bg: #191919; --b: rgba(255,255,255,.1); --code: rgba(255,255,255,.06); } }
+  body { margin: 0; padding: 48px 20px 80px; background: var(--bg); color: var(--t); font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 32px; margin: 0 0 4px; } h2 { font-size: 20px; margin: 36px 0 8px; }
+  .meta { color: var(--m); margin-bottom: 28px; } a { color: inherit; }
+  li { margin: 6px 0; }
+  code { font: 14px ui-monospace, Menlo, monospace; background: var(--b); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code); border: 1px solid var(--b); border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+  pre code { background: none; padding: 0; font-size: 13px; line-height: 1.55; }
+  .note { color: var(--m); font-size: 15px; }
+</style>
+</head>
+<body><main>
+<h1>Run your own sync server</h1>
+<div class="meta">Mage · Free, private, and only your devices can reach it</div>
+
+<p>Mage can sync your devices through a small server you run yourself instead of Google Drive. The server only holds copies; every device keeps its own full set of notes. This guide uses three free tools:</p>
+<ul>
+  <li><strong>Docker</strong> runs the server program in a tidy box, so you don't install anything else.</li>
+  <li><strong>hacdias/webdav</strong> is the server program. It stores files using WebDAV, a simple standard Mage understands.</li>
+  <li><strong>Tailscale</strong> connects your devices privately, from anywhere. The server is never on the open internet, and Tailscale gives it a secure <code>https://</code> address, which the Mage website needs.</li>
+</ul>
+
+<h2>What you need</h2>
+<ul>
+  <li>A computer that stays on: an old laptop, a Raspberry Pi, or a home storage box (NAS) that runs Docker. Your everyday Mac works too, but your phone can only sync while the Mac is awake.</li>
+  <li>A free <a href="https://tailscale.com">Tailscale</a> account.</li>
+</ul>
+
+<h2>1. Set up Tailscale</h2>
+<ol>
+  <li>Install Tailscale on the server computer and on every device you use Mage on (including your phone), and sign in with the same account on all of them.</li>
+  <li>In the Tailscale admin console, open <strong>DNS</strong> and make sure <strong>MagicDNS</strong> and <strong>HTTPS Certificates</strong> are turned on.</li>
+</ol>
+
+<h2>2. Make the server's two files</h2>
+<p>On the server computer, make a folder called <code>mage-server</code> and put these two files in it.</p>
+<p><code>compose.yml</code> tells Docker what to run:</p>
+<pre><code>services:
+  webdav:
+    image: ghcr.io/hacdias/webdav:v5
+    restart: always
+    ports:
+      - "127.0.0.1:6065:6065"   # only this computer (and Tailscale) can reach it
+    volumes:
+      - ./data:/data
+      - ./config.yml:/config.yml:ro
+    command: -c /config.yml</code></pre>
+
+<p><code>config.yml</code> sets up the server. Change the password to something long and random (a password manager can make one):</p>
+<pre><code>address: 0.0.0.0
+port: 6065
+directory: /data
+permissions: CRUD
+
+users:
+  - username: mage
+    password: "change-me-to-something-long-and-random"
+
+# Lets the Mage website talk to this server.
+cors:
+  enabled: true
+  credentials: false
+  allow_private_network: true
+  allowed_hosts:
+    - https://magenotes.pages.dev</code></pre>
+
+<h2>3. Start it</h2>
+<p>Open a terminal in the <code>mage-server</code> folder and run:</p>
+<pre><code>docker compose up -d</code></pre>
+<p>Then share it with your Tailscale devices:</p>
+<pre><code>tailscale serve --bg 6065</code></pre>
+<p>Tailscale prints the server's address, something like <code>https://my-server.tail1234.ts.net</code>.</p>
+
+<h2>4. Connect Mage</h2>
+<ol>
+  <li>In Mage, open <strong>Settings → Sync between devices → Sync with your own server</strong>.</li>
+  <li>Folder address: the address from step 3 followed by <code>/mage/</code>, for example <code>https://my-server.tail1234.ts.net/mage/</code>.</li>
+  <li>Username <code>mage</code> and the password from <code>config.yml</code>.</li>
+  <li>Do the same on each of your devices, with the same folder address.</li>
+</ol>
+<p class="note">If your browser asks whether this site may access devices on your local network, allow it. That's how it reaches your server through Tailscale.</p>
+
+<h2>5. Optional: lock it with a passphrase</h2>
+<p>In the same Settings section, choose <strong>Lock with a passphrase</strong>. Mage then scrambles your notes on each device before uploading them, so even the server only stores gibberish. Add a hint you'll recognise, and write the passphrase down somewhere safe: if it's forgotten, the synced copy can't be unlocked (your notes on each device are fine, and you can start again from any of them).</p>
+
+<h2>Good to know</h2>
+<ul>
+  <li>Tailscale needs to be switched on for a device to sync. Mage works normally without it and catches up next time.</li>
+  <li>To stop the server: <code>docker compose down</code> in the same folder. The synced copies are in <code>mage-server/data</code>.</li>
+  <li>Already have a NAS (Synology, QNAP) or Nextcloud? Turn on its WebDAV feature and use that address instead. The Mage desktop app works with any WebDAV server. The Mage website also needs the server to allow <code>https://magenotes.pages.dev</code> (a setting called CORS), which many don't offer.</li>
+</ul>
+</main></body>
+</html>

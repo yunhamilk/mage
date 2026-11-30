@@ -121,6 +121,13 @@ place you choose; every device merges the others' files. No server is involved.
 - **Desktop app:** pick a notebook folder that's already synced (iCloud Drive, Dropbox, or
   Google Drive for desktop → *My Drive/Mage sync* to share with the website), then Settings →
   *This folder is synced*.
+- **Your own server (WebDAV), website and desktop app:** Settings → *Sync with your own server*.
+  Works with a tiny Docker server reached through Tailscale (guide: `public/self-host.html`, live at
+  https://magenotes.pages.dev/self-host), a NAS, or Nextcloud. The website needs the server to allow
+  `https://magenotes.pages.dev` (CORS); the desktop app sends requests itself, so any server works.
+- **Passphrase lock (Google Drive or your own server):** every file is scrambled on the device
+  (PBKDF2 → AES-256-GCM) before upload, so the sync place only stores gibberish. A hint is kept
+  in `mage-lock.json` next to the notes. Forgot it? Any device can start over with a new one.
 
 ## Publishing the website (Cloudflare Pages, free, works with a private repo)
 

@@ -125,6 +125,25 @@ ipcMain.handle("nb:fetchText", async (_e, url) => {
   return text;
 });
 
+// Sync with your own WebDAV server. Only the few WebDAV requests sync needs, only web addresses.
+const HTTP_METHODS = new Set(["GET", "PUT", "PROPFIND", "MKCOL"]);
+ipcMain.handle("nb:http", async (_e, url, init) => {
+  const u = new URL(url);
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("Only web addresses are allowed");
+  const method = String(init?.method ?? "GET").toUpperCase();
+  if (!HTTP_METHODS.has(method)) throw new Error(`${method} requests aren't allowed`);
+  const headers = {};
+  for (const [k, v] of Object.entries(init?.headers ?? {})) headers[String(k)] = String(v);
+  const res = await fetch(u, {
+    method,
+    headers,
+    body: init?.body ? Buffer.from(init.body) : undefined,
+    signal: AbortSignal.timeout(120_000),
+    redirect: "follow",
+  });
+  return { status: res.status, body: new Uint8Array(await res.arrayBuffer()) };
+});
+
 let quitting = false;
 app.on("before-quit", () => {
   quitting = true;

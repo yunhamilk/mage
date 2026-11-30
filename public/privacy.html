@@ -24,6 +24,7 @@
 <ul>
   <li><strong>Desktop app:</strong> in a folder on your computer that you choose (by default <code>Documents/Mage</code>).</li>
   <li><strong>Website:</strong> either in a folder on your computer you pick, or inside your web browser's storage on your device.</li>
+  <li><strong>Sync with your own server (optional):</strong> a copy goes to a WebDAV server you choose and control, sent straight from your device. We never see the server's address, username or password; they stay on your device.</li>
   <li>We (the people who make Mage) never receive a copy of your notes.</li>
 </ul>
 
@@ -43,7 +44,8 @@
 </ul>
 
 <h2>Security</h2>
-<p>Your notes stay on your device and, if you choose, in your own Google Drive, protected by your Google account (including its 2-step verification). Connections to Google use HTTPS.</p>
+<p>Your notes stay on your device and, if you choose, in your own Google Drive or on your own server. Connections use HTTPS.</p>
+<p>You can also lock synced notes with a passphrase. Your notes are then scrambled on your device (AES-256-GCM) before they are uploaded, so Google or your server only stores unreadable data. The passphrase never leaves your devices. If it is forgotten, nobody can unlock the synced copy, including us; the notes on each of your devices are not affected.</p>
 
 <h2>Children</h2>
 <p>Mage is not directed to children under 13.</p>

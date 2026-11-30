@@ -4,8 +4,9 @@
 // conflicted copy), then writes its own file. Because each device only ever writes its own file,
 // two devices can never overwrite each other.
 //
-// The shared place can be the user's Google Drive (website) or a folder that's already synced
-// between computers, like iCloud Drive, Dropbox or Google Drive for desktop (desktop app).
+// The shared place can be the user's Google Drive (website), their own WebDAV server (webdav.ts),
+// or a folder that's already synced between computers, like iCloud Drive, Dropbox or Google Drive
+// for desktop (desktop app). Any of them can be locked with a passphrase (syncLock.ts).
 import type { Notebook, NotebookFile } from "./notebook.ts";
 
 export interface SyncTarget {
@@ -31,7 +32,13 @@ const UPLOAD_PREFIX = "upload-";
 /** What this device last wrote, so it doesn't upload again when nothing changed. */
 const lastWritten = new WeakMap<Notebook, string>();
 
-export async function syncWith(nb: Notebook, target: SyncTarget): Promise<SyncResult> {
+export interface SyncOptions {
+  /** Upload every image and this device's notes even if they're already there (after the lock
+   * was turned on or off, so nothing is left in the old form). */
+  rewrite?: boolean;
+}
+
+export async function syncWith(nb: Notebook, target: SyncTarget, options: SyncOptions = {}): Promise<SyncResult> {
   const names = await target.list();
   const mine = `notebook-${nb.clock.device}.json`;
   let changed = false;
@@ -58,7 +65,7 @@ export async function syncWith(nb: Notebook, target: SyncTarget): Promise<SyncRe
     const remote = new Set(names.filter((n) => n.startsWith(UPLOAD_PREFIX)).map((n) => n.slice(UPLOAD_PREFIX.length)));
     const local = (await nb.storage.listFiles()).filter((n) => n.startsWith("uploads/")).map((n) => n.slice("uploads/".length));
     for (const name of local) {
-      if (remote.has(name)) continue;
+      if (remote.has(name) && !options.rewrite) continue;
       const blob = await nb.storage.readFile(`uploads/${name}`);
       if (blob) {
         await target.write(UPLOAD_PREFIX + name, blob);
@@ -77,7 +84,7 @@ export async function syncWith(nb: Notebook, target: SyncTarget): Promise<SyncRe
   }
 
   const text = JSON.stringify(nb.toFile());
-  if (lastWritten.get(nb) !== text || !names.includes(mine)) {
+  if (options.rewrite || lastWritten.get(nb) !== text || !names.includes(mine)) {
     await target.write(mine, text);
     lastWritten.set(nb, text);
   }

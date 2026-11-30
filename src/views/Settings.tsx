@@ -1,12 +1,25 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { notebook, moveTo } from "../engine/workspace.ts";
 import { canUseFolders } from "../engine/folderStorage.ts";
 import { daysSinceBackup, downloadBackup, restoreBackup } from "../engine/backup.ts";
 import { desktopBridge } from "../engine/desktopStorage.ts";
 import { Notebook } from "../engine/notebook.ts";
 import { memoryStorage } from "../engine/storage.ts";
-import { setSyncMode, syncNow, useSync } from "../components/syncRunner.ts";
+import {
+  acceptLockRemoved,
+  changeSyncHint,
+  lockSync,
+  removeSyncLock,
+  setSyncMode,
+  startOverLock,
+  syncNow,
+  unlockSync,
+  useSync,
+  webdavSettings,
+  type SyncMode,
+} from "../components/syncRunner.ts";
 import { forgetDriveFolder } from "../engine/syncTargets.ts";
+import { folderUrl, webdavTarget } from "../engine/webdav.ts";
 import {
   connectGoogle,
   disconnectGoogle,
@@ -22,7 +35,7 @@ import { exportEverything } from "../components/exportAll.ts";
 import { taskDatabases } from "../components/blocks/Task.tsx";
 import { askNotificationPermission, notificationPermission, notify } from "../lib/notify.ts";
 import { CalendarLinks } from "./CalendarLinks.tsx";
-import { Plus, X } from "lucide-react";
+import { Lock, LockOpen, Plus, X } from "lucide-react";
 import { ACCENTS, PRESETS, applyAccent, applyFont } from "../lib/palette.ts";
 import { ColorSwatch, addMyColor, myColors } from "../components/ColorPicker.tsx";
 
@@ -109,32 +122,54 @@ export function Settings() {
 
 // ---------- Sync between devices ----------
 
+const SELF_HOST_GUIDE = /^https?:$/.test(location.protocol) ? "./self-host.html" : "https://magenotes.pages.dev/self-host";
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function syncPlaceName(mode: SyncMode): string {
+  if (mode === "drive") return "with Google Drive";
+  if (mode === "webdav") {
+    try {
+      return `with ${new URL(webdavSettings()?.url ?? "").host}`;
+    } catch {
+      return "with your server";
+    }
+  }
+  return "through this folder";
+}
+
 function SyncSettings() {
   const sync = useSync();
   const nb = notebook();
   const [error, setError] = useState<string | null>(null);
+  const [serverForm, setServerForm] = useState(false);
   const kind = nb.storage.kind;
   const offline = nb.getSetting<boolean>("privacy.offline") === true;
   const when = sync.last ? new Date(sync.last).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : null;
+  const paused = sync.status === "needs-passphrase" || sync.status === "lock-removed";
 
   return (
     <section className="settings-section">
       <h2>Sync between devices</h2>
       <p>
         Optional. Each device keeps its own full copy and shares it through a place you choose, so nothing
-        depends on a server, and nothing costs anything. Changes made on two devices at once are merged; a page
+        depends on our servers, and nothing costs anything. Changes made on two devices at once are merged; a page
         edited on both keeps both versions.
       </p>
       {offline && <p className="notice warn">Offline mode is on, so sync is paused.</p>}
       {sync.mode && (
-        <p className={`notice ${sync.status === "error" || sync.status === "needs-sign-in" ? "error" : "ok"}`}>
+        <p className={`notice ${sync.status === "error" || sync.status === "needs-sign-in" ? "error" : paused ? "warn" : "ok"}`}>
           {sync.status === "syncing"
             ? "Syncing…"
             : sync.status === "needs-sign-in"
               ? "Google Drive needs one click to reconnect (Google asks every hour while the page is open)."
-              : sync.status === "error"
-                ? `Couldn't sync: ${sync.message}`
-                : `Syncing ${sync.mode === "drive" ? "with Google Drive" : "through this folder"}${when ? `. Last synced at ${when}` : ""}${sync.devices ? `, with ${sync.devices} other device${sync.devices === 1 ? "" : "s"}` : ""}.`}
+              : sync.status === "needs-passphrase"
+                ? "Sync is paused: your synced notes are locked with a passphrase."
+                : sync.status === "lock-removed"
+                  ? "Sync is paused: the passphrase lock was removed on another device."
+                  : sync.status === "error"
+                    ? `Couldn't sync: ${sync.message}`
+                    : `Syncing ${syncPlaceName(sync.mode)}${when ? `. Last synced at ${when}` : ""}${sync.devices ? `, with ${sync.devices} other device${sync.devices === 1 ? "" : "s"}` : ""}.`}
           {sync.message && sync.status === "ok" ? ` ${sync.message}` : ""}
         </p>
       )}
@@ -149,11 +184,16 @@ function SyncSettings() {
                 await connectGoogle("drive");
                 setSyncMode("drive");
               } catch (e) {
-                setError(e instanceof Error ? e.message : String(e));
+                setError(errorText(e));
               }
             }}
           >
             Sync with Google Drive
+          </button>
+        )}
+        {!sync.mode && (
+          <button className="btn" disabled={offline || serverForm} onClick={() => setServerForm(true)}>
+            Sync with your own server (WebDAV)
           </button>
         )}
         {!sync.mode && (kind === "folder" || kind === "desktop") && (
@@ -169,7 +209,7 @@ function SyncSettings() {
                 await connectGoogle("drive");
                 await syncNow();
               } catch (e) {
-                setError(e instanceof Error ? e.message : String(e));
+                setError(errorText(e));
               }
             }}
           >
@@ -178,9 +218,11 @@ function SyncSettings() {
         )}
         {sync.mode && (
           <>
-            <button className="btn" onClick={() => void syncNow()} disabled={sync.status === "syncing"}>
-              Sync now
-            </button>
+            {!paused && (
+              <button className="btn" onClick={() => void syncNow()} disabled={sync.status === "syncing"}>
+                Sync now
+              </button>
+            )}
             <button
               className="btn ghost"
               onClick={() => {
@@ -197,6 +239,8 @@ function SyncSettings() {
         )}
       </div>
       {error && <p className="notice error">{error}</p>}
+      {!sync.mode && serverForm && <ServerForm onCancel={() => setServerForm(false)} />}
+      {sync.mode && <SyncLockSettings />}
       <details className="howto">
         <summary>How do I sync the desktop app with the website or my phone?</summary>
         <ol className="steps">
@@ -216,14 +260,367 @@ function SyncSettings() {
           </li>
         </ol>
         <p className="muted small">
+          Or use your own server on every device instead: same address, username and password everywhere.
+        </p>
+        <p className="muted small">
           Your Google account's own 2-step verification protects synced notes. The app can only see the files it made in
           that folder, never the rest of your Drive.
+        </p>
+      </details>
+      <details className="howto">
+        <summary>What's a WebDAV server, and how do I run my own?</summary>
+        <p>
+          WebDAV is a simple, standard way to keep files on a server. Many things speak it: a home storage box (Synology,
+          QNAP), Nextcloud, or a tiny free server you run yourself with Docker and reach from anywhere with Tailscale.
+        </p>
+        <p>
+          <a className="link" href={SELF_HOST_GUIDE} target="_blank" rel="noreferrer">
+            Step-by-step guide to running your own
+          </a>
+          . On the website, the server has to allow this website to talk to it (the guide's settings do).
         </p>
       </details>
       {!googleConfigured() && !desktopBridge() && kind === "browser" && (
         <p className="muted small">Google Drive sync isn't set up in this copy of the website.</p>
       )}
     </section>
+  );
+}
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** Server address, username and password for WebDAV sync. Checks them before turning sync on. */
+function ServerForm({ onCancel }: { onCancel: () => void }) {
+  const [url, setUrl] = useState("");
+  const [user, setUser] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const connect = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const settings = { url: folderUrl(url), user: user.trim(), password };
+      const u = new URL(settings.url);
+      if (!desktopBridge() && location.protocol === "https:" && u.protocol === "http:" && !LOCAL_HOSTS.has(u.hostname))
+        throw new Error("This website can only reach servers whose address starts with https://. The guide shows how Tailscale gives your server one.");
+      await webdavTarget(settings).list(); // checks the address and password, and makes the folder if needed
+      setSyncMode("webdav", settings);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      className="form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void connect();
+      }}
+    >
+      <label>
+        Folder address
+        <input
+          className="input"
+          placeholder="https://my-server.tail1234.ts.net/mage/"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          autoFocus
+          inputMode="url"
+          autoCapitalize="off"
+          spellCheck={false}
+        />
+      </label>
+      <label>
+        Username
+        <input className="input" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" autoCapitalize="off" />
+      </label>
+      <label>
+        Password
+        <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+      </label>
+      <p className="muted small">
+        Saved only on this device. Use the same folder address on every device you want to sync. The folder is made if
+        it doesn't exist yet.
+      </p>
+      <div className="form-actions">
+        <button className="btn primary" type="submit" disabled={!url.trim() || busy}>
+          {busy ? "Connecting…" : "Connect"}
+        </button>
+        <button className="btn ghost" type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+      {error && <p className="notice error">{error}</p>}
+    </form>
+  );
+}
+
+/** Lock synced notes with a passphrase: set up, unlock on another device, change the hint, remove. */
+function SyncLockSettings() {
+  const sync = useSync();
+  const [form, setForm] = useState<null | "lock" | "start-over" | "hint">(null);
+  const [passphrase, setPassphrase] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      setForm(null);
+      setPassphrase("");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const problem = error && <p className="notice error">{error}</p>;
+  const hint = sync.hint && (
+    <p>
+      Hint: <strong>{sync.hint}</strong>
+    </p>
+  );
+
+  if (sync.status === "lock-removed") {
+    return (
+      <div className="lock-box">
+        <h3>
+          <LockOpen size={14} /> The passphrase lock was removed
+        </h3>
+        <p>
+          It was turned off on another device (or by someone else who can reach your sync place). Carry on only if that
+          was you. Otherwise turn off sync here and change your server or Google password.
+        </p>
+        <div className="button-row">
+          <button className="btn primary" disabled={busy} onClick={() => run(acceptLockRemoved)}>
+            That was me, sync without a lock
+          </button>
+        </div>
+        {problem}
+      </div>
+    );
+  }
+
+  if (sync.status === "needs-passphrase") {
+    return (
+      <div className="lock-box">
+        <h3>
+          <Lock size={14} /> Locked with a passphrase
+        </h3>
+        {sync.message && <p>{sync.message}</p>}
+        {hint}
+        {form === "start-over" ? (
+          <>
+            <p>
+              Start again from the notes on this device, with a new passphrase. Your other devices will ask for the new
+              one, and anything they changed since they last synced comes along once they have it.
+            </p>
+            <PassphraseForm
+              submit="Lock with the new passphrase"
+              busy={busy}
+              onSubmit={(p, h) => run(() => startOverLock(p, h))}
+              onCancel={() => setForm(null)}
+              extra={
+                <button className="btn ghost" type="button" disabled={busy} onClick={() => run(() => startOverLock(null, ""))}>
+                  Start again without a lock
+                </button>
+              }
+            />
+          </>
+        ) : (
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(() => unlockSync(passphrase));
+            }}
+          >
+            <label>
+              Passphrase
+              <input
+                className="input"
+                type="password"
+                value={passphrase}
+                onChange={(e) => setPassphrase(e.target.value)}
+                autoComplete="current-password"
+                autoFocus
+              />
+            </label>
+            <div className="form-actions">
+              <button className="btn primary" type="submit" disabled={!passphrase || busy}>
+                {busy ? "Checking…" : "Unlock"}
+              </button>
+              <button className="btn ghost" type="button" onClick={() => setForm("start-over")}>
+                Forgot it?
+              </button>
+            </div>
+          </form>
+        )}
+        {problem}
+      </div>
+    );
+  }
+
+  if (sync.locked) {
+    return (
+      <div className="lock-box">
+        <h3>
+          <Lock size={14} /> Locked with a passphrase
+        </h3>
+        <p>Your notes are scrambled on this device before they're uploaded, so the sync place only ever stores gibberish.</p>
+        {hint}
+        {form === "hint" ? (
+          <HintForm
+            initial={sync.hint}
+            busy={busy}
+            onSubmit={(h) => run(() => changeSyncHint(h))}
+            onCancel={() => setForm(null)}
+          />
+        ) : (
+          <div className="button-row">
+            <button className="btn" onClick={() => setForm("hint")}>
+              Change hint
+            </button>
+            <button
+              className="btn ghost"
+              disabled={busy}
+              onClick={() => {
+                if (confirm("Remove the passphrase lock? Your synced notes will be uploaded unscrambled, and your other devices will stop asking for the passphrase."))
+                  void run(removeSyncLock);
+              }}
+            >
+              Remove lock
+            </button>
+          </div>
+        )}
+        {problem}
+      </div>
+    );
+  }
+
+  if (sync.mode === "folder") {
+    return (
+      <p className="muted small">
+        A passphrase lock isn't offered when syncing through a folder: the folder already holds your notes unscrambled.
+      </p>
+    );
+  }
+
+  return (
+    <div className="lock-box">
+      <h3>
+        <Lock size={14} /> Lock with a passphrase (optional)
+      </h3>
+      <p>
+        Scramble your notes on this device before they're uploaded, so {sync.mode === "drive" ? "Google" : "the server"} only
+        stores gibberish. Each of your other devices asks for the passphrase once.
+      </p>
+      {form === "lock" ? (
+        <PassphraseForm submit="Lock" busy={busy} onSubmit={(p, h) => run(() => lockSync(p, h))} onCancel={() => setForm(null)} />
+      ) : (
+        <button className="btn" disabled={sync.status !== "ok"} onClick={() => setForm("lock")}>
+          Lock with a passphrase…
+        </button>
+      )}
+      {problem}
+    </div>
+  );
+}
+
+/** New passphrase (typed twice) and an optional hint. */
+function PassphraseForm(props: {
+  submit: string;
+  busy: boolean;
+  onSubmit: (passphrase: string, hint: string) => void;
+  onCancel: () => void;
+  extra?: ReactNode;
+}) {
+  const [passphrase, setPassphrase] = useState("");
+  const [again, setAgain] = useState("");
+  const [hint, setHint] = useState("");
+  const problem =
+    passphrase.length > 0 && passphrase.length < 8
+      ? "Use at least 8 characters. A few unrelated words make a strong one."
+      : again && again !== passphrase
+        ? "The two passphrases don't match."
+        : hint && passphrase && hint.toLowerCase().includes(passphrase.toLowerCase())
+          ? "The hint can't contain the passphrase."
+          : null;
+  const ready = passphrase.length >= 8 && again === passphrase && !problem;
+
+  return (
+    <form
+      className="form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ready) props.onSubmit(passphrase, hint);
+      }}
+    >
+      <label>
+        New passphrase
+        <input className="input" type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoComplete="new-password" autoFocus />
+      </label>
+      <label>
+        Type it again
+        <input className="input" type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" />
+      </label>
+      <label>
+        Hint (optional)
+        <input className="input" value={hint} onChange={(e) => setHint(e.target.value)} placeholder="e.g. the first line of grandma's recipe" maxLength={200} />
+        <span className="muted small field-note">
+          Shown whenever a device asks for the passphrase. Anyone who can see your sync place can read it too, so make it
+          something only you would understand.
+        </span>
+      </label>
+      <p className="notice warn">
+        <strong>Write the passphrase down somewhere safe.</strong> If it's forgotten, nobody can unlock the synced copy,
+        not even us. Your notes on each device stay safe, and you can start again from any of them.
+      </p>
+      {problem && <p className="notice error">{problem}</p>}
+      <div className="form-actions">
+        <button className="btn primary" type="submit" disabled={!ready || props.busy}>
+          {props.busy ? "Locking…" : props.submit}
+        </button>
+        {props.extra}
+        <button className="btn ghost" type="button" onClick={props.onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function HintForm(props: { initial: string; busy: boolean; onSubmit: (hint: string) => void; onCancel: () => void }) {
+  const [hint, setHint] = useState(props.initial);
+  return (
+    <form
+      className="form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        props.onSubmit(hint);
+      }}
+    >
+      <label>
+        Hint
+        <input className="input" value={hint} onChange={(e) => setHint(e.target.value)} maxLength={200} autoFocus />
+        <span className="muted small field-note">Anyone who can see your sync place can read the hint.</span>
+      </label>
+      <div className="form-actions">
+        <button className="btn primary" type="submit" disabled={props.busy}>
+          Save hint
+        </button>
+        <button className="btn ghost" type="button" onClick={props.onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 

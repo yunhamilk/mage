@@ -405,7 +405,9 @@ function SyncStatus() {
       ? "Syncing…"
       : sync.status === "needs-sign-in"
         ? "Sync paused: reconnect"
-        : sync.status === "error"
+        : sync.status === "needs-passphrase" || sync.status === "lock-removed"
+          ? "Sync paused: see Settings"
+          : sync.status === "error"
           ? "Sync problem"
           : sync.last
             ? `Synced ${new Date(sync.last).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`

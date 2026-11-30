@@ -611,6 +611,11 @@ code.inline { font: 12px ui-monospace, Menlo, monospace; background: var(--bg-ho
 .color-dot { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .color-dot::-webkit-color-swatch-wrapper { padding: 0; }
 .color-dot::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.lock-box { margin-top: 16px; padding: 12px 16px 16px; border: 1px solid var(--border); border-radius: 8px; max-width: 560px; }
+.lock-box h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
+.lock-box p { margin: 6px 0; }
+.lock-box .form { margin-top: 12px; }
+.form .field-note { font-weight: 400; }
 .howto { margin: 8px 0 12px; color: var(--text-2); }
 .howto summary { cursor: pointer; font-size: 13px; }
 .inline-form { flex-direction: row; flex-wrap: wrap; max-width: none; margin-top: 4px; }

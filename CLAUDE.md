@@ -14,8 +14,15 @@ calendar overlay, Notion import. Local-first: no server; each user's notes stay 
    privacy policy at /privacy). Every push to main redeploys. GitHub Actions only runs checks.
    Commits should use the owner's GitHub username + no-reply email, never their real name.
 4. ✅ Sync: `src/engine/sync.ts` (one `notebook-<device>.json` per device, merge the rest) through Google
-   Drive (`syncTargets.ts`, drive.file) or a synced folder; untested against real Google (needs a client ID)
+   Drive (`syncTargets.ts`, drive.file), a synced folder, or the user's own WebDAV server (`webdav.ts`;
+   guide in `public/self-host.html`: Docker hacdias/webdav + Tailscale). Untested against real Google
+   and a real WebDAV server (tests use a stand-in server).
+   Optional passphrase lock (`syncLock.ts`): files are AES-GCM scrambled before upload; `mage-lock.json`
+   holds salt, hint and a check value, never the key. Each device keeps its key in `storage.local`
+   (`sync.lock`). Rule: a device that has the key never falls back to uploading unscrambled files
+   unless the lock removal is proven with the key, or the person confirms it.
 5. ✅ `public/privacy.html` (contact: yunha.create@gmail.com) + verification checklist in README
+6. Later: a phone app (owner wants one), which could also sync phone ↔ computer directly.
 
 ## Tech
 - Vite + React 19 + TypeScript, zustand, BlockNote (Mantine), lucide-react, fflate (zip)
@@ -54,6 +61,8 @@ calendar overlay, Notion import. Local-first: no server; each user's notes stay 
   folder, plus `fetchText` for .ics links). Test with NOTEBOOK_HIDDEN=1 NOTEBOOK_PROFILE=… NOTEBOOK_FOLDER=…
   and `--remote-debugging-port` so a real user's Documents/Notebook is never touched.
 - Everything is bundled by Vite, so all npm packages are devDependencies (keeps node_modules out of the app).
+- `http` in the bridge sends WebDAV requests from the main process (only GET/PUT/PROPFIND/MKCOL), so
+  servers don't need CORS for the desktop app.
 
 ## Conventions
 - The owner is new to coding: explain changes plainly and commit after each working feature.

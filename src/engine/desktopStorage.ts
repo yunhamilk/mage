@@ -12,6 +12,8 @@ export interface DesktopBridge {
   list(dir: string): Promise<string[]>;
   /** Downloads a calendar link (desktop apps aren't blocked the way web pages are). */
   fetchText(url: string): Promise<string>;
+  /** Talks to a WebDAV sync server from the app, so the server needn't allow web pages (CORS). */
+  http?(url: string, init: { method: string; headers: Record<string, string>; body?: Uint8Array }): Promise<{ status: number; body: Uint8Array }>;
   /** Brings the window back (e.g. clicking a notification while it's hidden). */
   show?(): Promise<void>;
   getOpenAtLogin?(): Promise<boolean>;

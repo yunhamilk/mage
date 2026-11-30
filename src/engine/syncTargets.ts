@@ -1,4 +1,4 @@
-// The two places devices can sync through:
+// Two of the places devices can sync through (the third, your own WebDAV server, is in webdav.ts):
 //   - Google Drive (website): a "Mage sync" folder in your Drive. The app can only see files it
 //     made itself (drive.file permission), never the rest of your Drive.
 //   - A folder that's already synced between your computers (desktop app or Chrome folder): iCloud
@@ -54,29 +54,36 @@ async function findOrMakeFolder(): Promise<string> {
 
 export async function driveTarget(): Promise<SyncTarget> {
   const folder = await findOrMakeFolder();
+  // Drive finds files by id, not name: the names come from listing the folder.
   const ids = new Map<string, string>();
+  let listed = false;
+  async function list() {
+    ids.clear();
+    let pageToken = "";
+    do {
+      const q = encodeURIComponent(`'${folder}' in parents and trashed=false`);
+      const res = (await (
+        await drive(`/files?q=${q}&fields=nextPageToken,files(id,name)&pageSize=1000${pageToken ? `&pageToken=${pageToken}` : ""}`)
+      ).json()) as { files: { id: string; name: string }[]; nextPageToken?: string };
+      for (const f of res.files) ids.set(f.name, f.id);
+      pageToken = res.nextPageToken ?? "";
+    } while (pageToken);
+    listed = true;
+    return [...ids.keys()];
+  }
   return {
     images: true,
-    async list() {
-      ids.clear();
-      let pageToken = "";
-      do {
-        const q = encodeURIComponent(`'${folder}' in parents and trashed=false`);
-        const res = (await (
-          await drive(`/files?q=${q}&fields=nextPageToken,files(id,name)&pageSize=1000${pageToken ? `&pageToken=${pageToken}` : ""}`)
-        ).json()) as { files: { id: string; name: string }[]; nextPageToken?: string };
-        for (const f of res.files) ids.set(f.name, f.id);
-        pageToken = res.nextPageToken ?? "";
-      } while (pageToken);
-      return [...ids.keys()];
-    },
+    list,
     async read(name) {
+      // The lock file is read before sync lists the folder; without this it would look missing.
+      if (!listed) await list();
       const id = ids.get(name);
       if (!id) return null;
-      const res = await drive(`/files/${id}?alt=media`);
-      return name.endsWith(".json") ? await res.text() : await res.blob();
+      // Always the raw bytes: a locked .json file isn't text.
+      return (await drive(`/files/${id}?alt=media`)).blob();
     },
     async write(name, data) {
+      if (!listed) await list(); // otherwise a second file with the same name would be made
       const body = typeof data === "string" ? new Blob([data], { type: "application/json" }) : data;
       const id = ids.get(name);
       if (id) {
