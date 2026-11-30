@@ -66,11 +66,14 @@ ipcMain.handle("nb:folder", () => notebookFolder());
 
 ipcMain.handle("nb:chooseFolder", async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
-  const r = await dialog.showOpenDialog(win, {
+  // Tests answer the folder picker themselves (NOTEBOOK_TEST_CHOOSE); people get the real one.
+  const r = process.env.NOTEBOOK_TEST_CHOOSE
+    ? { canceled: false, filePaths: [process.env.NOTEBOOK_TEST_CHOOSE] }
+    : await dialog.showOpenDialog(win, {
     title: "Choose where to keep your notebook",
     defaultPath: await notebookFolder(),
-    properties: ["openDirectory", "createDirectory"],
-  });
+        properties: ["openDirectory", "createDirectory"],
+      });
   if (r.canceled || !r.filePaths[0]) return null;
   const s = await readSettings();
   s.folder = r.filePaths[0];

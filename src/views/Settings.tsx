@@ -3,6 +3,8 @@ import { notebook, moveTo } from "../engine/workspace.ts";
 import { canUseFolders } from "../engine/folderStorage.ts";
 import { daysSinceBackup, downloadBackup, restoreBackup } from "../engine/backup.ts";
 import { desktopBridge } from "../engine/desktopStorage.ts";
+import { Notebook } from "../engine/notebook.ts";
+import { memoryStorage } from "../engine/storage.ts";
 import { setSyncMode, syncNow, useSync } from "../components/syncRunner.ts";
 import { forgetDriveFolder } from "../engine/syncTargets.ts";
 import {
@@ -595,9 +597,30 @@ function StorageSettings() {
               run("move", async () => {
                 const bridge = desktopBridge()!;
                 await nb.save();
+                // Take everything along: the notes, and the images they use.
+                const mine = nb.toFile();
+                const images: [string, Blob][] = [];
+                for (const name of await nb.storage.listFiles()) {
+                  const blob = await nb.storage.readFile(name);
+                  if (blob) images.push([name, blob]);
+                }
                 const chosen = await bridge.chooseFolder();
-                // Reopen so the app picks up the notebook in the new folder (or starts one there).
-                if (chosen) window.location.reload();
+                if (!chosen) return;
+                // The new folder may already have a notebook (e.g. synced from another computer):
+                // merge the two instead of replacing either.
+                const there = await bridge.readText("notebook.json");
+                let merged = mine;
+                if (there) {
+                  const tmp = await Notebook.open(memoryStorage(there));
+                  tmp.merge(mine);
+                  merged = tmp.toFile();
+                }
+                await bridge.writeText("notebook.json", JSON.stringify(merged));
+                for (const [name, blob] of images) {
+                  if (!(await bridge.readBytes(name))) await bridge.writeBytes(name, new Uint8Array(await blob.arrayBuffer()));
+                }
+                // Reopen so the app uses the new folder. The old folder is left as it was.
+                window.location.reload();
               })
             }
           >
