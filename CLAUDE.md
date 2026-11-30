@@ -10,7 +10,7 @@ calendar overlay, Notion import. Local-first: no server; each user's notes stay 
 1. ✅ Local-first engine shared by website and desktop app (`src/engine/`)
 2. ✅ Desktop app (Electron) + private calendar links (.ics)
 3. ✅ Website: folder storage in Chrome/Edge, browser storage elsewhere. Repo is PRIVATE (owner's choice);
-   hosted on Cloudflare Pages at https://mage-rdz.pages.dev (build `npm run build`, output `dist`;
+   hosted on Cloudflare Pages at https://magenotes.pages.dev (build `npm run build`, output `dist`;
    privacy policy at /privacy). Every push to main redeploys. GitHub Actions only runs checks.
    Commits should use the owner's GitHub username + no-reply email, never their real name.
 4. ✅ Sync: `src/engine/sync.ts` (one `notebook-<device>.json` per device, merge the rest) through Google
