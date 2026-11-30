@@ -7,12 +7,15 @@ import type { CalendarEvent } from "./types.ts";
 import { notebook } from "../../engine/workspace.ts";
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
-// Two separate sign-ins: reading your calendar, and (for sync) the files this app makes in your Drive.
-export type GooglePurpose = "calendar" | "drive";
+// Separate sign-ins: reading your calendar, (for sync) the files this app makes in your Drive, and
+// (for cells in pages) reading your sheets.
+export type GooglePurpose = "calendar" | "drive" | "sheets";
 const SCOPES: Record<GooglePurpose, string> = {
   calendar: "https://www.googleapis.com/auth/calendar.readonly",
   // drive.file: only files this app created. It can't see anything else in your Drive.
   drive: "https://www.googleapis.com/auth/drive.file",
+  // Read-only: cells shown in pages from your own (private) sheets. It can't change any sheet.
+  sheets: "https://www.googleapis.com/auth/spreadsheets.readonly",
 };
 const TOKEN_KEY = "notebook.google.token";
 const keyFor = (p: GooglePurpose) => (p === "calendar" ? TOKEN_KEY : `${TOKEN_KEY}.${p}`);

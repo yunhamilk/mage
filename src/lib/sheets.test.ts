@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   SheetError,
+  cellApiUrl,
   cellDataUrl,
   cellLabel,
   firstCsvField,
   parseCellRef,
   parseSheetLink,
+  readApiAnswer,
   readCellAnswer,
   sheetEditUrl,
+  tabTitle,
 } from "./sheets.ts";
 
 const ID = "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms";
@@ -54,5 +57,31 @@ describe("Google Sheets links and cells", () => {
     expect(() => readCellAnswer(404, "text/html", "")).toThrow(SheetError);
     expect(firstCsvField('"She said ""hi"", twice",x')).toBe('She said "hi", twice');
     expect(firstCsvField("42,7")).toBe("42");
+  });
+
+  it("reads cells through the Google Sheets API when connected", () => {
+    expect(cellApiUrl({ id: ID }, { cell: "B2" })).toBe(
+      `https://sheets.googleapis.com/v4/spreadsheets/${ID}/values/B2?valueRenderOption=FORMATTED_VALUE`,
+    );
+    expect(cellApiUrl({ id: ID, gid: "7" }, { cell: "B2" }, "Q1 numbers")).toContain(`/values/${encodeURIComponent("'Q1 numbers'!B2")}?`);
+    expect(cellApiUrl({ id: ID }, { sheet: "Bob's", cell: "A1" })).toContain(encodeURIComponent("'Bob''s'!A1"));
+    expect(tabTitle('{"sheets":[{"properties":{"sheetId":0,"title":"Main"}},{"properties":{"sheetId":7,"title":"Q1 numbers"}}]}', "7")).toBe(
+      "Q1 numbers",
+    );
+    expect(readApiAnswer(200, '{"range":"Main!B2","values":[["$1,250.00"]]}')).toBe("$1,250.00");
+    expect(readApiAnswer(200, '{"range":"Main!B2"}')).toBe("");
+    expect(() => readApiAnswer(401, "")).toThrow(/Reconnect/);
+    expect(() => readApiAnswer(403, '{"error":{"status":"PERMISSION_DENIED","message":"Google Sheets API has not been used in project 1"}}')).toThrow(
+      /turned off/,
+    );
+    expect(() => readApiAnswer(403, '{"error":{"status":"PERMISSION_DENIED"}}')).toThrow(/can't open this sheet/);
+    expect(() => readApiAnswer(400, "")).toThrow(/isn't in the sheet/);
+    let code = "";
+    try {
+      readCellAnswer(200, "text/html", "<html>");
+    } catch (e) {
+      code = (e as SheetError).code;
+    }
+    expect(code).toBe("not-shared");
   });
 });

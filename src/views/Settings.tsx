@@ -25,6 +25,7 @@ import {
   disconnectGoogle,
   googleCalendars,
   googleConfigured,
+  googleState,
   type GoogleCalendarInfo,
 } from "../lib/calendar/google.ts";
 import { linksSupported } from "../lib/calendar/links.ts";
@@ -39,6 +40,7 @@ import { Lock, LockOpen, Plus, X } from "lucide-react";
 import { ACCENTS, PRESETS, applyAccent, applyFont } from "../lib/palette.ts";
 import { ColorSwatch, addMyColor, myColors } from "../components/ColorPicker.tsx";
 import { ThemeColorEditor } from "../components/ThemeColorEditor.tsx";
+import { canConnectSheets, connectSheets } from "../components/sheetCells.ts";
 
 export function Settings() {
   const pref = useThemePref();
@@ -124,6 +126,8 @@ export function Settings() {
       <ReminderSettings />
 
       <CalendarSettings />
+
+      {canConnectSheets() && <SheetsSettings />}
 
       <p className="muted small settings-foot">
         <a className="link" href="privacy.html" target="_blank" rel="noreferrer">
@@ -1074,6 +1078,63 @@ function StorageSettings() {
         }}
       />
       {message && <p className={`notice ${message.ok ? "ok" : "error"}`}>{message.text}</p>}
+    </section>
+  );
+}
+
+// ---------- Google Sheets ----------
+
+function SheetsSettings() {
+  const [state, setState] = useState(() => googleState("sheets"));
+  const [error, setError] = useState<string | null>(null);
+  const connect = async () => {
+    setError(null);
+    try {
+      await connectSheets();
+      setState(googleState("sheets"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const disconnect = () => {
+    disconnectGoogle("sheets");
+    setState("disconnected");
+  };
+  return (
+    <section className="settings-section">
+      <h2>Google Sheets</h2>
+      <p>
+        Cells you show in pages (type <code className="inline">/sheets cell</code>) can come from any sheet your Google account can
+        open, not only ones shared with "Anyone with the link". Mage can only read sheets, never change them, and reads just the cells
+        you show.
+      </p>
+      {state === "disconnected" && (
+        <button className="btn primary" onClick={connect}>
+          Connect Google Sheets
+        </button>
+      )}
+      {state === "expired" && (
+        <>
+          <p className="muted small">Google asks you to reconnect every hour or so while the page is open. It's one click.</p>
+          <div className="button-row">
+            <button className="btn primary" onClick={connect}>
+              Reconnect
+            </button>
+            <button className="btn ghost" onClick={disconnect}>
+              Disconnect
+            </button>
+          </div>
+        </>
+      )}
+      {state === "connected" && (
+        <>
+          <p className="muted small">Connected.</p>
+          <button className="btn" onClick={disconnect}>
+            Disconnect
+          </button>
+        </>
+      )}
+      {error && <p className="notice error">{error}</p>}
     </section>
   );
 }

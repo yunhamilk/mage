@@ -33,13 +33,13 @@
 <ul>
   <li><strong>Google Calendar</strong> (permission: <code>calendar.readonly</code>). Mage reads your calendar events so they appear on your Home page and in calendar views. Events are read directly by your browser or app from Google, shown to you, and not stored elsewhere or sent to anyone. Mage never creates, changes or deletes calendar events.</li>
   <li><strong>Sync with Google Drive</strong> (permission: <code>drive.file</code>). Mage creates a folder named "Mage sync" in your Google Drive and saves a copy of your notebook there so your devices can share it. With this permission Mage can only see files it created itself; it cannot see or change anything else in your Drive.</li>
-  <li><strong>Google Sheets in pages</strong> (no sign-in or permission). If you add a Google Sheet to a page, it's shown in Google's own editor, loaded by your browser straight from Google with your existing Google sign-in. If you show a sheet cell in a page, your browser or app asks Google for just that cell (only for sheets shared as "Anyone with the link"), and remembers its last value on your device. Offline mode turns both off.</li>
+  <li><strong>Google Sheets in pages.</strong> If you add a Google Sheet to a page, it's shown in Google's own editor, loaded by your browser straight from Google with your existing Google sign-in. If you show a sheet cell in a page, your browser or app asks Google for just that cell and remembers its last value on your device. For sheets shared as "Anyone with the link" no sign-in is needed. Optionally, you can connect Google Sheets (permission: <code>spreadsheets.readonly</code>) so cells from your private sheets can be shown too: Mage then reads only the cells you put in your pages, never changes any sheet, and doesn't store or send sheet data anywhere else. Offline mode turns all of this off.</li>
 </ul>
 <p>Mage's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Google data is used only to provide the features above, is not used for advertising, is not sold, and is not read by any person.</p>
 
 <h2>Removing access and your data</h2>
 <ul>
-  <li>In Mage: Settings → Calendars → Disconnect, and Settings → Sync → Turn off sync.</li>
+  <li>In Mage: Settings → Calendars → Disconnect, Settings → Google Sheets → Disconnect, and Settings → Sync → Turn off sync.</li>
   <li>At any time, from your Google Account: <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
   <li>To delete synced copies, delete the "Mage sync" folder from your Google Drive. To delete everything else, delete your notebook folder, or clear this site's data in your browser.</li>
 </ul>

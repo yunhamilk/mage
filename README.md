@@ -67,7 +67,7 @@ it instead* on the welcome screen and choose the .zip.
 - **Page links**: type `@` to link to another page (or make a new one). Pages show what links to them.
 - **Graph**: a map of all your pages and how they connect (sidebar → *Graph*), like Obsidian
 - **Drawing**: `/draw` adds a sketch block (pen, highlighter, eraser, colors, resizable)
-- **Google Sheets**: `/google sheet` shows a sheet in Google's editor right in the page (editable while signed in to Google in that browser; resizable, menus on or off); `/sheets cell` shows one cell's value in your text and refreshes it every minute (sheets shared as "Anyone with the link"; works in the desktop app too)
+- **Google Sheets**: `/google sheet` shows a sheet in Google's editor right in the page (editable while signed in to Google in that browser; resizable, menus on or off); `/sheets cell` shows one cell's value in your text and refreshes it every minute (sheets shared as "Anyone with the link", also in the desktop app; private sheets after Settings → Google Sheets → Connect, website only)
 - **Combined views**: + → *Combined view* shows rows from several databases together, with
   matching columns merged (e.g. every task from every list on one calendar). Edits go back to
   each row's own database.
@@ -151,9 +151,10 @@ tests on GitHub for every push. The privacy policy is at `public/privacy.html` (
    (`https://magenotes.pages.dev`), **privacy policy** (`https://magenotes.pages.dev/privacy`; Cloudflare
    drops the `.html`), and **authorized domain** `magenotes.pages.dev` (verify it in Google Search Console
    with the HTML-file method: put the file in `public/` and push).
-2. **Data access**: `calendar.readonly` (sensitive) and `drive.file` (non-sensitive). For each, say
-   why: "shows the user's events next to their tasks" and "saves the user's notebook to their own
-   Drive so their devices can sync".
+2. **Data access**: `calendar.readonly` (sensitive), `drive.file` (non-sensitive) and
+   `spreadsheets.readonly` (sensitive). For each, say why: "shows the user's events next to their
+   tasks", "saves the user's notebook to their own Drive so their devices can sync", and "shows values
+   from cells the user picks in their own spreadsheets inside their notes, read-only".
 3. **Demo video** (unlisted YouTube link): show the sign-in screen with the permissions, then
    events appearing on Home and a calendar view, then turning on Drive sync and the "Mage sync" folder in Drive.
 4. **Audience** → *Publish app* → submit for verification. Until approved, up to 100 test users can use it.
@@ -164,9 +165,12 @@ The website reads Google Calendar with "Sign in with Google", straight from the 
 (the person publishing the site) make one free Google OAuth client:
 
 1. [Google Cloud Console](https://console.cloud.google.com/projectcreate): create a project.
-2. Enable the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com).
+2. Enable the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com),
+   the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) (sync) and the
+   [Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com) (cells from private sheets).
 3. [Google Auth Platform](https://console.cloud.google.com/auth/branding): app name, support email,
-   and add the `.../auth/calendar.readonly` scope under *Data access*.
+   and add the `.../auth/calendar.readonly`, `.../auth/drive.file` and `.../auth/spreadsheets.readonly`
+   scopes under *Data access*.
 4. [Clients](https://console.cloud.google.com/auth/clients): create a **Web application** client.
    Under *Authorized JavaScript origins* add `http://localhost:5174` (and later your website's address).
 5. Put the Client ID in a file called `.env.local` in this folder:

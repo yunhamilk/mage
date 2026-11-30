@@ -1,14 +1,24 @@
 // Google Sheets in a page:
 //   - /sheet: the spreadsheet itself, in Google's editor, so you can edit it right here (it uses
 //     your Google sign-in in this browser; nothing goes through Mage).
-//   - /cell: one cell's value inside your text, kept up to date (see components/sheetCells.ts).
+//   - /cell: one cell's value inside your text, kept up to date (see components/sheetCells.ts):
+//     from sheets shared as "Anyone with the link", or any sheet once Google Sheets is connected.
 import { useEffect, useRef, useState } from "react";
 import { createReactBlockSpec, createReactInlineContentSpec } from "@blocknote/react";
 import { ExternalLink, FileSpreadsheet, RefreshCw } from "lucide-react";
 import { notebook } from "../../engine/workspace.ts";
 import { desktopBridge } from "../../engine/desktopStorage.ts";
 import { Popover, usePopover } from "../Popover.tsx";
-import { ago, lastSheetLink, refreshCell, rememberSheetLink, useSheetCell } from "../sheetCells.ts";
+import {
+  ago,
+  canConnectSheets,
+  connectSheets,
+  lastSheetLink,
+  refreshCell,
+  rememberSheetLink,
+  useSheetCell,
+} from "../sheetCells.ts";
+import { googleState } from "../../lib/calendar/google.ts";
 import {
   cellLabel,
   parseCellRef,
@@ -263,11 +273,12 @@ function CellDetails({
     );
   return (
     <div className="cell-details">
-      <div className="cell-value">{state.value === null ? "…" : state.value || "(empty)"}</div>
+      <div className="cell-value">{state.value === null ? (state.error ? "—" : "…") : state.value || "(empty)"}</div>
       <div className="muted small">
         {cellLabel(cell)} in Google Sheets · {state.loading ? "reading…" : `updated ${ago(state.at)}`}
       </div>
       {state.error && <p className="sheet-hint warn">{state.error}</p>}
+      {state.signIn && <SheetsSignIn kind={state.signIn} />}
       <p className="muted small">Kept up to date while this page is open (every minute, and when you come back).</p>
       <div className="button-row">
         <button className="btn sm" onClick={() => void refreshCell(sheet, cell)} disabled={state.loading}>
@@ -338,13 +349,49 @@ function CellSetup({
           {preview.error ?? (preview.value === null ? "Reading…" : <>Shows: <strong>{preview.value || "(empty)"}</strong></>)}
         </p>
       )}
-      <p className="sheet-hint">The sheet needs to be shared as "Anyone with the link" (Viewer is enough).</p>
+      {ref && c && preview.signIn && <SheetsSignIn kind={preview.signIn} />}
+      <p className="sheet-hint">
+        {!canConnectSheets()
+          ? 'The sheet needs to be shared as "Anyone with the link" (Viewer is enough).'
+          : googleState("sheets") === "connected"
+            ? "Google Sheets is connected, so any sheet your Google account can open works."
+            : 'Sheets shared as "Anyone with the link" work as they are. For private sheets, connect Google Sheets.'}
+      </p>
       <div className="button-row">
         <button className="btn primary sm" disabled={!ref || !c || !editable}>
           Show this cell
         </button>
       </div>
     </form>
+  );
+}
+
+/** Connects Google Sheets (read-only), for cells from private sheets. */
+function SheetsSignIn({ kind }: { kind: "connect" | "reconnect" }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div>
+      <button
+        type="button"
+        className="btn primary sm"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            await connectSheets();
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {kind === "reconnect" ? "Reconnect Google Sheets" : "Connect Google Sheets"}
+      </button>
+      {error && <p className="sheet-hint warn">{error}</p>}
+    </div>
   );
 }
 

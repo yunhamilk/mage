@@ -3,10 +3,11 @@
 //     editor in a frame, using your Google sign-in in this browser);
 //   - a "sheet cell" shows one cell's value inside your text and keeps it up to date.
 //
-// Cell values are read from Google's public data link for the sheet, so the sheet needs to be
-// shared as "Anyone with the link" (viewer is enough). No Google sign-in or server is involved,
-// and only the cells you show are fetched. In the desktop app the request goes through the app
-// itself, so it works there too.
+// Cell values come one of two ways (only the cells you show are fetched, straight from Google):
+//   - With "Google Sheets" connected in Settings (website): through the Google Sheets API, read-only,
+//     so private sheets work too.
+//   - Otherwise: Google's public data link, for sheets shared as "Anyone with the link" (viewer is
+//     enough). No sign-in. In the desktop app the request goes through the app itself.
 
 export interface SheetRef {
   /** The spreadsheet's id (from its link). */
@@ -76,13 +77,23 @@ export function cellDataUrl(ref: SheetRef, c: CellRef): string {
   return `https://docs.google.com/spreadsheets/d/${ref.id}/gviz/tq?${q}`;
 }
 
-export class SheetError extends Error {}
+/** Why a cell couldn't be read: "not-shared" can be fixed by connecting Google Sheets. */
+export class SheetError extends Error {
+  code: "not-shared" | "signed-out" | "other";
+  constructor(message: string, code: "not-shared" | "signed-out" | "other" = "other") {
+    super(message);
+    this.code = code;
+  }
+}
 
 /** Turns Google's answer into the cell's value, or explains what went wrong. */
 export function readCellAnswer(status: number, contentType: string, body: string): string {
   if (status === 404) throw new SheetError("That spreadsheet wasn't found. Check the link.");
   if (status === 401 || status === 403 || /text\/html/i.test(contentType) || /^\s*</.test(body))
-    throw new SheetError('This sheet isn\'t shared. In Google Sheets, click Share and set General access to "Anyone with the link".');
+    throw new SheetError(
+      'This sheet isn\'t shared publicly. In Google Sheets, click Share and set General access to "Anyone with the link".',
+      "not-shared",
+    );
   if (status < 200 || status >= 300) throw new SheetError(`Google Sheets answered ${status}. Try again later.`);
   if (/^\s*\{/.test(body)) {
     // Errors come back as JSON, e.g. a cell or tab that doesn't exist.
@@ -114,4 +125,47 @@ export function firstCsvField(csv: string): string {
     } else out += s[i];
   }
   return out;
+}
+
+// ---------- the Google Sheets API (when connected) ----------
+
+const API = "https://sheets.googleapis.com/v4/spreadsheets";
+
+/** The API address for one cell. Without a tab name it reads the first tab, so pass the tab's title. */
+export function cellApiUrl(ref: SheetRef, c: CellRef, tabTitle?: string): string {
+  const tab = c.sheet ?? tabTitle;
+  const range = tab ? `'${tab.replace(/'/g, "''")}'!${c.cell}` : c.cell;
+  return `${API}/${ref.id}/values/${encodeURIComponent(range)}?valueRenderOption=FORMATTED_VALUE`;
+}
+
+/** The API address listing a spreadsheet's tabs (to find the one a "#gid=…" link points at). */
+export const tabsApiUrl = (ref: SheetRef) => `${API}/${ref.id}?fields=sheets.properties(sheetId%2Ctitle)`;
+
+export function tabTitle(body: string, gid: string): string | undefined {
+  try {
+    const j = JSON.parse(body) as { sheets?: { properties?: { sheetId?: number; title?: string } }[] };
+    return j.sheets?.find((s) => String(s.properties?.sheetId) === gid)?.properties?.title;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Turns the API's answer into the cell's value, or explains what went wrong. */
+export function readApiAnswer(status: number, body: string): string {
+  if (status === 401) throw new SheetError("Your Google Sheets sign-in ran out. Click Reconnect.", "signed-out");
+  if (status === 403) {
+    if (/SERVICE_DISABLED|has not been used|is disabled/i.test(body))
+      throw new SheetError("The Google Sheets API is turned off in this app's Google Cloud project.");
+    throw new SheetError("Your Google account can't open this sheet. Ask its owner to share it with you.");
+  }
+  if (status === 404) throw new SheetError("That spreadsheet wasn't found. Check the link.");
+  if (status === 400) throw new SheetError("That cell or tab isn't in the sheet.");
+  if (status < 200 || status >= 300) throw new SheetError(`Google Sheets answered ${status}. Try again later.`);
+  try {
+    const j = JSON.parse(body) as { values?: unknown[][] };
+    const v = j.values?.[0]?.[0];
+    return v === undefined || v === null ? "" : String(v);
+  } catch {
+    throw new SheetError("Google Sheets sent something unexpected. Try again later.");
+  }
 }
