@@ -29,7 +29,7 @@ import {
 } from "../lib/calendar/google.ts";
 import { linksSupported } from "../lib/calendar/links.ts";
 import { refreshCalendars, useCalendarStatus } from "../components/useCalendar.ts";
-import { setThemePref, useThemePref, type ThemePref } from "../components/theme.ts";
+import { TEXT_SIZES, setTextSize, setThemePref, useTextSize, useThemePref, type ThemePref } from "../components/theme.ts";
 import { displayTitle, useStore } from "../store.ts";
 import { exportEverything } from "../components/exportAll.ts";
 import { taskDatabases } from "../components/blocks/Task.tsx";
@@ -42,6 +42,7 @@ import { ThemeColorEditor } from "../components/ThemeColorEditor.tsx";
 
 export function Settings() {
   const pref = useThemePref();
+  const textSize = useTextSize();
   const [fullWidth, setFullWidth] = useState(() => notebook().getSetting<boolean>("layout.fullWidth") !== false);
   const [font, setFont] = useState(() => notebook().getSetting<string>("theme.font"));
   return (
@@ -60,6 +61,19 @@ export function Settings() {
               {t === "system" ? "Match system" : t[0].toUpperCase() + t.slice(1)}
             </button>
           ))}
+        </div>
+        <div className="setting-row">
+          <span>
+            Text size
+            <span className="setting-hint">All text: pages, databases, the sidebar and menus. Saved on this device.</span>
+          </span>
+          <div className="segmented">
+            {TEXT_SIZES.map((t) => (
+              <button key={t.pct} className={textSize === t.pct ? "active" : ""} onClick={() => setTextSize(t.pct)}>
+                {t.label}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="setting-row">
           <span>Font for page text</span>
