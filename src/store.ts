@@ -1,9 +1,9 @@
-// The app's shared state: every page's title, icon, properties, etc.
-// Changes show up on screen immediately and are saved to the server in the background.
+// The screens' copy of every page's title, icon, properties, etc.
+// Changes go straight into the notebook engine, which saves them in the background.
 import { create } from "zustand";
 import { api } from "./lib/api.ts";
 import type { NewPage, PageMeta, PagePatch } from "./lib/types.ts";
-import { newId } from "./lib/templates.ts";
+import { notebook } from "./engine/workspace.ts";
 
 interface State {
   pages: Record<string, PageMeta>;
@@ -18,30 +18,12 @@ interface State {
   setError(msg: string | null): void;
 }
 
-// Edits are grouped for a moment before saving, so typing a title doesn't send a request per key.
-const pending = new Map<string, PagePatch>();
-const timers = new Map<string, ReturnType<typeof setTimeout>>();
-const SAVE_DELAY = 400;
+const byId = (list: PageMeta[]) => Object.fromEntries(list.map((p) => [p.id, p]));
+const refresh = () => ({ pages: byId(notebook().listPages()) });
 
-function flush(id: string, onError: (e: unknown) => void) {
-  const patch = pending.get(id);
-  pending.delete(id);
-  timers.delete(id);
-  if (patch) api.updatePage(id, patch).catch(onError);
-}
+let unsubscribe: (() => void) | null = null;
 
-export function flushAll() {
-  for (const id of [...timers.keys()]) {
-    clearTimeout(timers.get(id));
-    flush(id, () => {});
-  }
-}
-window.addEventListener("beforeunload", flushAll);
-
-const saveError = () =>
-  useStore.getState().setError("Couldn't save. Is the server running? (npm run dev)");
-
-export const useStore = create<State>((set, get) => ({
+export const useStore = create<State>((set) => ({
   pages: {},
   loaded: false,
   error: null,
@@ -49,74 +31,41 @@ export const useStore = create<State>((set, get) => ({
   setError: (error) => set({ error }),
 
   async load() {
-    try {
-      const list = await api.listPages();
-      set({ pages: Object.fromEntries(list.map((p) => [p.id, p])), loaded: true, error: null });
-    } catch {
-      set({ error: "Couldn't reach the server. Start it with: npm run dev", loaded: true });
-    }
+    const nb = notebook();
+    nb.onSaveError = () =>
+      set({ error: "Couldn't save your last change. Check that the notebook folder is still there." });
+    // When another device or app changes the notebook, refresh what's on screen.
+    unsubscribe?.();
+    unsubscribe = nb.subscribe((origin) => {
+      if (origin === "remote") set(refresh());
+    });
+    set({ ...refresh(), loaded: true, error: null });
   },
 
   create(input) {
-    const now = new Date().toISOString();
-    const siblings = Object.values(get().pages).filter(
-      (p) => p.parentId === (input.parentId ?? null),
-    );
-    const page: PageMeta = {
-      id: input.id ?? newId(),
-      parentId: input.parentId ?? null,
-      kind: input.kind ?? "page",
-      title: input.title ?? "",
-      icon: input.icon ?? null,
-      schema: input.schema ?? null,
-      props: input.props ?? {},
-      position: input.position ?? Math.max(0, ...siblings.map((s) => s.position)) + 1,
-      createdAt: now,
-      updatedAt: now,
-      trashedAt: null,
-    };
+    const page = notebook().createPage(input);
     set((s) => ({ pages: { ...s.pages, [page.id]: page } }));
-    api.createPage({ ...input, id: page.id, position: page.position }).catch(saveError);
     return page;
   },
 
   update(id, patch) {
-    const page = get().pages[id];
-    if (!page) return;
-    set((s) => ({
-      pages: { ...s.pages, [id]: { ...page, ...patch, updatedAt: new Date().toISOString() } },
-    }));
-    pending.set(id, { ...pending.get(id), ...patch });
-    clearTimeout(timers.get(id));
-    timers.set(id, setTimeout(() => flush(id, saveError), SAVE_DELAY));
+    const page = notebook().updatePage(id, patch);
+    if (page) set((s) => ({ pages: { ...s.pages, [id]: page } }));
   },
 
   async trash(id) {
-    flushAll();
-    const { ids } = await api.trash(id).catch((e) => {
-      saveError();
-      throw e;
-    });
-    const t = new Date().toISOString();
-    set((s) => {
-      const pages = { ...s.pages };
-      for (const x of ids) if (pages[x] && !pages[x].trashedAt) pages[x] = { ...pages[x], trashedAt: t };
-      return { pages };
-    });
+    await api.trash(id);
+    set(refresh());
   },
 
   async restore(id) {
     await api.restore(id);
-    await get().load(); // parent may have changed; simplest to reload
+    set(refresh());
   },
 
   async purge(id) {
-    const { ids } = await api.purge(id);
-    set((s) => {
-      const pages = { ...s.pages };
-      for (const x of ids) delete pages[x];
-      return { pages };
-    });
+    await api.purge(id);
+    set(refresh());
   },
 }));
 
@@ -148,4 +97,3 @@ export function ancestors(pages: Record<string, PageMeta>, id: string): PageMeta
 }
 
 export const displayTitle = (p: PageMeta | undefined) => p?.title.trim() || "Untitled";
-

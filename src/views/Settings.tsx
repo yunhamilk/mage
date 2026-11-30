@@ -1,13 +1,28 @@
-import { useEffect, useState } from "react";
-import { google, type GoogleCalendar, type GoogleStatus } from "../lib/api.ts";
-import { refreshGoogle } from "../components/useGoogle.ts";
+import { useEffect, useRef, useState } from "react";
+import { notebook, moveTo } from "../engine/workspace.ts";
+import { canUseFolders } from "../engine/folderStorage.ts";
+import { daysSinceBackup, downloadBackup, restoreBackup } from "../engine/backup.ts";
+import { desktopBridge } from "../engine/desktopStorage.ts";
+import {
+  connectGoogle,
+  disconnectGoogle,
+  googleCalendars,
+  googleConfigured,
+  type GoogleCalendarInfo,
+} from "../lib/calendar/google.ts";
+import { linksSupported } from "../lib/calendar/links.ts";
+import { refreshCalendars, useCalendarStatus } from "../components/useCalendar.ts";
 import { setThemePref, useThemePref, type ThemePref } from "../components/theme.ts";
+import { useStore } from "../store.ts";
+import { CalendarLinks } from "./CalendarLinks.tsx";
 
-export function Settings({ query }: { query: URLSearchParams }) {
+export function Settings() {
   const pref = useThemePref();
   return (
     <div className="simple-page">
       <h1>Settings</h1>
+
+      <StorageSettings />
 
       <section className="settings-section">
         <h2>Appearance</h2>
@@ -20,159 +35,219 @@ export function Settings({ query }: { query: URLSearchParams }) {
         </div>
       </section>
 
-      <GoogleSettings result={query.get("google")} />
+      <CalendarSettings />
     </div>
   );
 }
 
-function GoogleSettings({ result }: { result: string | null }) {
-  const [status, setStatus] = useState<GoogleStatus | null>(null);
-  const [cals, setCals] = useState<GoogleCalendar[] | null>(null);
-  const [clientId, setClientId] = useState("");
-  const [secret, setSecret] = useState("");
-  const [saving, setSaving] = useState(false);
+// ---------- Where notes are saved, backups ----------
 
-  const load = async () => {
-    refreshGoogle();
-    const s = await google.status();
-    setStatus(s);
-    setClientId(s.clientId);
-    if (s.connected) google.calendars().then(setCals).catch(() => setCals(null));
-  };
+function StorageSettings() {
+  const nb = notebook();
+  const kind = nb.storage.kind;
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [desktopFolder, setDesktopFolder] = useState<string | null>(null);
+  const [, rerender] = useState(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const days = daysSinceBackup(nb);
+
   useEffect(() => {
-    load().catch(() => {});
+    desktopBridge()?.folder().then(setDesktopFolder);
   }, []);
 
-  if (!status) return null;
-
-  const toggleCal = async (id: string) => {
-    if (!cals) return;
-    const next = cals.map((c) => (c.id === id ? { ...c, selected: !c.selected } : c));
-    setCals(next);
-    await google.setCalendars(next.filter((c) => c.selected).map((c) => c.id));
-    refreshGoogle();
+  const run = async (label: string, fn: () => Promise<string | void>) => {
+    setBusy(label);
+    setMessage(null);
+    try {
+      const text = await fn();
+      if (text) setMessage({ ok: true, text });
+    } catch (e) {
+      if ((e as DOMException).name !== "AbortError")
+        setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(null);
+      rerender((n) => n + 1);
+    }
   };
 
   return (
-    <section className="settings-section">
-      <h2>Google Calendar</h2>
-      {result && result !== "connected" && (
-        <p className="notice error">Google didn't finish connecting: {result}</p>
+    <section className="settings-section first">
+      <h2>Where your notes are saved</h2>
+      {kind === "browser" && (
+        <div className="notice warn">
+          <strong>Your notes are saved only in this browser.</strong> They stay on your computer, but the
+          browser can erase them, for example if you clear browsing data, or in Safari after a few weeks
+          without opening this site. Download a backup now and then to keep them safe.
+          {canUseFolders() && " Or move them to a folder, which the browser can't erase."}
+        </div>
       )}
-      {result === "connected" && status.connected && <p className="notice ok">Connected!</p>}
-
-      {status.connected ? (
-        <>
-          <p>
-            Connected as <strong>{status.email}</strong>. Events show on Home and in calendar views.
-          </p>
-          {cals && (
-            <>
-              <h3>Calendars to show</h3>
-              <ul className="cal-list">
-                {cals.map((c) => (
-                  <li key={c.id}>
-                    <label className="row-toggle">
-                      <input type="checkbox" checked={c.selected} onChange={() => toggleCal(c.id)} />
-                      <span className="cal-dot" style={{ background: c.color }} />
-                      {c.name}
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+      {kind === "folder" && (
+        <p>
+          In the <strong>{nb.storage.label.replace(/^Folder /, "")}</strong> folder on this computer. The desktop
+          app can open the same folder.
+        </p>
+      )}
+      {kind === "desktop" && (
+        <p>
+          In <code className="inline">{desktopFolder ?? "…"}</code>
+        </p>
+      )}
+      <p className="muted small">
+        {days === null ? "You haven't downloaded a backup yet." : `Last backup: ${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} ago`}.`}
+      </p>
+      <div className="button-row">
+        <button className="btn primary" disabled={!!busy} onClick={() => run("backup", () => downloadBackup(nb))}>
+          {busy === "backup" ? "Preparing…" : "Download backup"}
+        </button>
+        <button className="btn" disabled={!!busy} onClick={() => fileInput.current?.click()}>
+          Restore from backup
+        </button>
+        {kind === "browser" && canUseFolders() && (
           <button
             className="btn"
-            onClick={async () => {
-              await google.disconnect();
-              await load();
-            }}
+            disabled={!!busy}
+            onClick={() =>
+              run("move", async () => {
+                await moveTo("folder");
+                await useStore.getState().load();
+                return "Moved. Your notes are now saved in that folder.";
+              })
+            }
           >
-            Disconnect
+            Move to a folder…
           </button>
-        </>
+        )}
+        {kind === "folder" && (
+          <button
+            className="btn"
+            disabled={!!busy}
+            onClick={() =>
+              run("move", async () => {
+                await moveTo("folder");
+                await useStore.getState().load();
+                return "Moved. Your notes are now saved in the new folder.";
+              })
+            }
+          >
+            Use a different folder…
+          </button>
+        )}
+      </div>
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".zip,.json"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (!f) return;
+          run("restore", async () => {
+            const r = await restoreBackup(nb, f);
+            await useStore.getState().load();
+            return r.changed
+              ? "Restored. Pages from the backup are back; anything newer was kept."
+              : "Nothing to restore: everything in that backup is already here.";
+          });
+        }}
+      />
+      {message && <p className={`notice ${message.ok ? "ok" : "error"}`}>{message.text}</p>}
+    </section>
+  );
+}
+
+// ---------- Calendars ----------
+
+function CalendarSettings() {
+  const status = useCalendarStatus();
+  return (
+    <section className="settings-section">
+      <h2>Calendars</h2>
+      <p>Events show on Home and in calendar views. The app only reads them and never changes your calendar.</p>
+      {googleConfigured() && !desktopBridge() && <GoogleSettings state={status.google} />}
+      {linksSupported() ? (
+        <CalendarLinks />
       ) : (
+        <p className="muted small">
+          {googleConfigured()
+            ? "Private calendar links (Apple, Outlook, any .ics) work in the desktop app."
+            : "Calendars aren't set up in this copy of the website. In the desktop app you can add a private calendar link."}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function GoogleSettings({ state }: { state: string }) {
+  const [cals, setCals] = useState<GoogleCalendarInfo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const chosen = notebook().getSetting<string[]>("google.calendars");
+
+  useEffect(() => {
+    if (state === "connected") googleCalendars().then(setCals).catch(() => setCals(null));
+  }, [state]);
+
+  const connect = async () => {
+    setError(null);
+    try {
+      await connectGoogle();
+      refreshCalendars();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const isChosen = (c: GoogleCalendarInfo) => (chosen ? chosen.includes(c.id) : c.primary);
+  const toggle = (c: GoogleCalendarInfo) => {
+    if (!cals) return;
+    const next = cals.filter((x) => (x.id === c.id ? !isChosen(x) : isChosen(x))).map((x) => x.id);
+    notebook().setSetting("google.calendars", next);
+    refreshCalendars();
+  };
+
+  return (
+    <div className="cal-source">
+      <h3>Google Calendar</h3>
+      {state === "disconnected" && (
+        <button className="btn primary" onClick={connect}>
+          Sign in with Google
+        </button>
+      )}
+      {state === "expired" && (
         <>
-          <p>
-            To show your Google Calendar here, make your own free Google "OAuth client" (about 5
-            minutes, one time). Your events stay between your computer and Google.
-          </p>
-          <ol className="steps">
-            <li>
-              Go to{" "}
-              <a className="link" href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">
-                Google Cloud Console
-              </a>{" "}
-              and create a project (any name, like "Notebook").
-            </li>
-            <li>
-              Turn on the{" "}
-              <a
-                className="link"
-                href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Google Calendar API
-              </a>{" "}
-              for that project.
-            </li>
-            <li>
-              Open{" "}
-              <a className="link" href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noreferrer">
-                Google Auth Platform
-              </a>
-              , click Get started, choose <em>External</em>, and fill in the app name and your email.
-              Under <em>Audience</em>, add yourself as a test user, then click <em>Publish app</em> so you
-              don't have to reconnect every week.
-            </li>
-            <li>
-              Under{" "}
-              <a className="link" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">
-                Clients
-              </a>
-              , create a client of type <em>Web application</em>. Add this as an{" "}
-              <em>Authorized redirect URI</em>:
-              <code className="copy">{status.redirectUri}</code>
-            </li>
-            <li>Copy the Client ID and Client secret into the boxes below.</li>
-          </ol>
-          <div className="form">
-            <label>
-              Client ID
-              <input className="input" value={clientId} onChange={(e) => setClientId(e.target.value)} />
-            </label>
-            <label>
-              Client secret
-              <input
-                className="input"
-                type="password"
-                value={secret}
-                placeholder={status.configured ? "Saved. Leave blank to keep it." : ""}
-                onChange={(e) => setSecret(e.target.value)}
-              />
-            </label>
-            <div className="form-actions">
-              <button
-                className="btn primary"
-                disabled={saving || !clientId.trim() || (!status.configured && !secret.trim())}
-                onClick={async () => {
-                  setSaving(true);
-                  await google.saveConfig(clientId, secret);
-                  window.location.href = "/api/google/auth";
-                }}
-              >
-                Save and connect
-              </button>
-            </div>
-            <p className="muted small">
-              When Google says "Google hasn't verified this app", that's expected for an app only you
-              use. Click <em>Advanced</em>, then <em>Go to (your app name)</em>.
-            </p>
+          <p className="muted small">Google asks you to reconnect every hour or so while the page is open. It's one click.</p>
+          <div className="button-row">
+            <button className="btn primary" onClick={connect}>
+              Reconnect
+            </button>
+            <button className="btn ghost" onClick={() => (disconnectGoogle(), refreshCalendars())}>
+              Disconnect
+            </button>
           </div>
         </>
       )}
-    </section>
+      {state === "connected" && (
+        <>
+          {cals && (
+            <ul className="cal-list">
+              {cals.map((c) => (
+                <li key={c.id}>
+                  <label className="row-toggle">
+                    <input type="checkbox" checked={isChosen(c)} onChange={() => toggle(c)} />
+                    <span className="cal-dot" style={{ background: c.color }} />
+                    {c.name}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button className="btn" onClick={() => (disconnectGoogle(), refreshCalendars())}>
+            Disconnect
+          </button>
+        </>
+      )}
+      {error && <p className="notice error">{error}</p>}
+    </div>
   );
 }

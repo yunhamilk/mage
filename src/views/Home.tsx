@@ -6,7 +6,7 @@ import { upcoming } from "../lib/query.ts";
 import { dayOf, relativeDay, today } from "../lib/dates.ts";
 import { pageHref } from "../lib/router.ts";
 import type { DatabaseSchema, PageMeta } from "../lib/types.ts";
-import { eventDays, eventTime, useGoogleEvents } from "../components/useGoogle.ts";
+import { eventDays, eventTime, useCalendarEvents } from "../components/useCalendar.ts";
 
 function greeting() {
   const h = new Date().getHours();
@@ -29,7 +29,7 @@ export function Home() {
   const pages = useStore((s) => s.pages);
   const t = today();
   const due = useMemo(() => upcoming(Object.values(pages), 7, t), [pages, t]);
-  const { events, connected, error } = useGoogleEvents(t, t);
+  const { events, connected, error } = useCalendarEvents(t, t);
   const todays = events
     .filter((e) => eventDays(e).includes(t))
     .sort((a, b) => Number(!a.allDay) - Number(!b.allDay) || a.start.localeCompare(b.start));
@@ -53,7 +53,7 @@ export function Home() {
         <h2>Today's calendar</h2>
         {!connected ? (
           <p className="muted">
-            <a className="link" href="#/settings">Connect Google Calendar</a> to see your events here.
+            <a className="link" href="#/settings">Connect a calendar</a> to see your events here.
           </p>
         ) : error ? (
           <p className="muted">{error}</p>

@@ -8,8 +8,35 @@ import { PageView } from "./views/PageView.tsx";
 import { Home } from "./views/Home.tsx";
 import { Trash } from "./views/Trash.tsx";
 import { Settings } from "./views/Settings.tsx";
+import { StartScreen } from "./views/StartScreen.tsx";
+import { BackupReminder } from "./components/BackupReminder.tsx";
+import { start, type StartState } from "./engine/workspace.ts";
 
+/** Opens the notebook first (or asks where to keep it), then shows the app. */
 export function App() {
+  const [state, setState] = useState<StartState | { status: "loading" } | { status: "failed"; message: string }>({
+    status: "loading",
+  });
+  useEffect(() => {
+    start()
+      .then(setState)
+      .catch((e: unknown) => setState({ status: "failed", message: e instanceof Error ? e.message : String(e) }));
+  }, []);
+  if (state.status === "loading") return null;
+  if (state.status === "ready") return <Workspace />;
+  if (state.status === "failed")
+    return (
+      <div className="start">
+        <div className="start-card">
+          <h1>Couldn't open your notebook</h1>
+          <p>{state.message}</p>
+        </div>
+      </div>
+    );
+  return <StartScreen state={state} onReady={() => setState({ status: "ready" })} />;
+}
+
+function Workspace() {
   const route = useRoute();
   const { loaded, error, load, setError } = useStore();
   const [searching, setSearching] = useState(false);
@@ -52,11 +79,12 @@ export function App() {
         >
           <PanelLeft size={18} />
         </button>
+        <BackupReminder />
         {error && (
           <div className="banner">
             {error}
-            <button className="btn ghost sm" onClick={() => (setError(null), load())}>
-              Retry
+            <button className="btn ghost sm" onClick={() => setError(null)}>
+              Dismiss
             </button>
           </div>
         )}
@@ -65,7 +93,7 @@ export function App() {
         ) : route.name === "trash" ? (
           <Trash />
         ) : route.name === "settings" ? (
-          <Settings query={route.query} />
+          <Settings />
         ) : (
           <Home />
         )}

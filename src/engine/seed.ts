@@ -1,6 +1,6 @@
 // The pages you see the very first time the app runs.
-import type { Db } from "./db.ts";
-import { TEMPLATES } from "../src/lib/templates.ts";
+import type { Notebook } from "./notebook.ts";
+import { TEMPLATES } from "../lib/templates.ts";
 
 const p = (text: string) => ({ type: "paragraph", content: [{ type: "text", text, styles: {} }] });
 const h = (text: string) => ({
@@ -13,12 +13,12 @@ const bullet = (text: string) => ({
   content: [{ type: "text", text, styles: {} }],
 });
 
-export function seed(db: Db) {
+export function seed(db: Notebook) {
   db.createPage({
     title: "Getting started",
     icon: "👋",
     content: [
-      p("Welcome to your notebook. Everything you write is saved automatically to data/notebook.db on your computer."),
+      p("Welcome to your notebook. Everything you write is saved automatically on your computer. See Settings for where."),
       h("Writing"),
       bullet("Type / for headings, to-do checkboxes, lists, quotes, tables, images and more."),
       bullet("Select text to bold, italicize, link or color it."),

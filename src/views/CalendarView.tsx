@@ -7,7 +7,7 @@ import { addDays, dayOf, monthGrid, parseDay, timeOf, formatTime, today } from "
 import { useStore } from "../store.ts";
 import { navigate, pageHref } from "../lib/router.ts";
 import type { DatabaseApi } from "../components/useDatabase.ts";
-import { eventDays, eventTime, useGoogleEvents } from "../components/useGoogle.ts";
+import { eventDays, eventTime, useCalendarEvents } from "../components/useCalendar.ts";
 import { prefillFromFilters } from "./TableView.tsx";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -27,7 +27,7 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
     ? schema.properties.find((p) => p.type === "date" && p.name === `${dateProp.name} end`)
     : undefined;
   const days = useMemo(() => monthGrid(ym.y, ym.m), [ym]);
-  const { events, error } = useGoogleEvents(days[0], days[days.length - 1], view.showGoogleEvents !== false);
+  const { events, error } = useCalendarEvents(days[0], days[days.length - 1], view.showGoogleEvents !== false);
 
   const byDay = useMemo(() => {
     const m = new Map<string, PageMeta[]>();
@@ -163,7 +163,7 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
                   href={e.link}
                   target="_blank"
                   rel="noreferrer"
-                  title={`${e.title} (Google Calendar)`}
+                  title={`${e.title} (${e.source})`}
                 >
                   <span className="cal-dot" style={{ background: e.color }} />
                   {eventTime(e) && <span className="cal-time">{eventTime(e)}</span>}

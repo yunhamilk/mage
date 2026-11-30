@@ -1,84 +1,29 @@
-// Small wrapper around fetch for talking to the server in server/app.ts.
+// What the screens call to read and change pages. It used to talk to a server; now it talks to
+// the notebook engine running right here (src/engine), so it works the same in the browser and the
+// desktop app. The functions stay async so a server could come back later without UI changes.
 import type { NewPage, PageMeta, PagePatch } from "./types.ts";
+import { notebook } from "../engine/workspace.ts";
 
-async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const text = body === undefined ? undefined : JSON.stringify(body);
-  const res = await fetch(url, {
-    method,
-    headers: text === undefined ? undefined : { "Content-Type": "application/json" },
-    body: text,
-    // Lets a last-second save finish even if you close the tab (browsers cap this at 64 KB).
-    keepalive: text !== undefined && text.length < 60_000,
-  });
-  if (!res.ok) {
-    const err = new Error(`${method} ${url} failed (${res.status})`) as Error & { status: number };
-    err.status = res.status;
-    throw err;
-  }
-  return res.json() as Promise<T>;
-}
+const run = async <T>(fn: () => T): Promise<T> => fn();
 
 export const api = {
-  listPages: () => req<PageMeta[]>("GET", "/api/pages"),
-  createPage: (p: NewPage) => req<PageMeta>("POST", "/api/pages", p),
-  updatePage: (id: string, patch: PagePatch) => req<PageMeta>("PATCH", `/api/pages/${id}`, patch),
-  getContent: (id: string) => req<unknown[]>("GET", `/api/pages/${id}/content`),
-  setContent: (id: string, content: unknown[]) =>
-    req<{ ok: true }>("PUT", `/api/pages/${id}/content`, content),
-  trash: (id: string) => req<{ ids: string[] }>("POST", `/api/pages/${id}/trash`),
-  restore: (id: string) => req<{ ids: string[] }>("POST", `/api/pages/${id}/restore`),
-  purge: (id: string) => req<{ ids: string[] }>("DELETE", `/api/pages/${id}`),
-  importPages: (pages: NewPage[]) => req<{ count: number }>("POST", "/api/import", { pages }),
-  search: (q: string) =>
-    req<{ id: string; snippet: string }[]>("GET", `/api/search?q=${encodeURIComponent(q)}`),
+  listPages: () => run(() => notebook().listPages()),
+  createPage: (p: NewPage) => run(() => notebook().createPage(p)),
+  updatePage: (id: string, patch: PagePatch) =>
+    run(() => {
+      const page = notebook().updatePage(id, patch);
+      if (!page) throw new Error("Page not found");
+      return page as PageMeta;
+    }),
+  getContent: (id: string) => run(() => notebook().getContent(id) ?? []),
+  setContent: (id: string, content: unknown[]) => run(() => ({ ok: notebook().setContent(id, content) })),
+  trash: (id: string) => run(() => ({ ids: notebook().trashPage(id) })),
+  restore: (id: string) => run(() => ({ ids: notebook().restorePage(id) })),
+  purge: (id: string) => run(() => ({ ids: notebook().deletePage(id) })),
+  importPages: (pages: NewPage[]) => run(() => ({ count: notebook().createMany(pages) })),
+  search: (q: string) => run(() => notebook().search(q)),
 
-  async upload(file: File): Promise<string> {
-    const res = await fetch("/api/uploads", {
-      method: "POST",
-      headers: { "Content-Type": file.type },
-      body: file,
-    });
-    if (!res.ok) throw new Error("Upload failed");
-    return ((await res.json()) as { url: string }).url;
-  },
-};
-
-export interface GoogleStatus {
-  configured: boolean;
-  connected: boolean;
-  email: string | null;
-  clientId: string;
-  redirectUri: string;
-}
-
-export interface GoogleCalendar {
-  id: string;
-  name: string;
-  color: string;
-  primary: boolean;
-  selected: boolean;
-}
-
-export interface GoogleEvent {
-  id: string;
-  title: string;
-  start: string;
-  end: string;
-  allDay: boolean;
-  color: string;
-  link: string;
-}
-
-export const google = {
-  status: () => req<GoogleStatus>("GET", "/api/google/status"),
-  saveConfig: (clientId: string, clientSecret: string) =>
-    req<{ ok: true }>("PUT", "/api/google/config", { clientId, clientSecret }),
-  disconnect: () => req<{ ok: true }>("POST", "/api/google/disconnect"),
-  calendars: () => req<GoogleCalendar[]>("GET", "/api/google/calendars"),
-  setCalendars: (ids: string[]) => req<{ ok: true }>("PUT", "/api/google/calendars", { ids }),
-  events: (timeMin: string, timeMax: string) =>
-    req<GoogleEvent[]>(
-      "GET",
-      `/api/google/events?timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}`,
-    ),
+  /** Saves an image or PDF next to the notebook; returns the address to put in the page. */
+  upload: (file: File) => notebook().putFile(file, file.name.split(".").pop() ?? file.type.split("/")[1] ?? "bin"),
+  resolveFileUrl: (url: string) => notebook().resolveFileUrl(url),
 };

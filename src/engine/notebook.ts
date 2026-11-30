@@ -1,0 +1,441 @@
+// The notebook engine: every page, database row and setting, kept in memory and saved to a
+// Storage. It replaces the old API server, so the same code runs in the browser and the desktop app.
+//
+// How changes are kept (this is what makes sync possible):
+//   Each page is a set of fields (title, icon, content, one per property value…). Every field
+//   remembers the timestamp of its last change. Merging two copies of a notebook keeps, for each
+//   field, whichever change is newest. Deleting a page forever leaves a small "deleted" marker so
+//   the page can't come back from an older copy.
+//   Page bodies are the one place two devices can truly clash (both edited offline). Then the
+//   newer body wins and the device whose edit lost saves it as a "conflicted copy" page.
+
+import type { NewPage, PageMeta, PagePatch, PropertyValue } from "../lib/types.ts";
+import { Clock, newDeviceId, parse, stampToIso } from "./clock.ts";
+import type { Storage } from "./storage.ts";
+
+interface Cell {
+  v: unknown;
+  t: string; // when this field last changed
+  b?: string; // page bodies only: the timestamp of the body this edit started from
+}
+type Rec = Map<string, Cell>;
+
+/** What's written to notebook.json. Each cell is [value, timestamp] or [value, timestamp, base]. */
+export interface NotebookFile {
+  format: "notebook";
+  version: 1;
+  records: Record<string, Record<string, [unknown, string] | [unknown, string, string]>>;
+}
+
+const SETTINGS = "$settings";
+const FILE_PREFIX = "notebook://uploads/";
+
+/** Pulls the readable words out of an editor document so search can find them. */
+export function extractText(blocks: unknown): string {
+  const out: string[] = [];
+  const walk = (node: unknown) => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (node && typeof node === "object") {
+      const o = node as Record<string, unknown>;
+      if (o.type === "text" && typeof o.text === "string") out.push(o.text);
+      for (const k of ["content", "children", "rows", "cells"]) if (k in o) walk(o[k]);
+    }
+  };
+  walk(blocks);
+  return out.join(" ");
+}
+
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+export interface MergeResult {
+  changed: boolean;
+  conflicts: number;
+}
+
+export class Notebook {
+  private recs = new Map<string, Rec>();
+  private metaCache = new Map<string, PageMeta | null>();
+  private textCache = new Map<string, string>();
+  private listeners = new Set<(origin: "local" | "remote") => void>();
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private saving: Promise<void> = Promise.resolve();
+  private dirty = false;
+  private lastDiskText: string | null = null;
+  private fileUrls = new Map<string, Promise<string>>();
+  readonly clock: Clock;
+  readonly storage: Storage;
+  onSaveError: (e: unknown) => void = () => {};
+
+  private constructor(storage: Storage, device: string) {
+    this.storage = storage;
+    this.clock = new Clock(device);
+  }
+
+  /** Opens (or starts) the notebook kept in `storage`. `seed` fills a brand-new one. */
+  static async open(storage: Storage, seed?: (nb: Notebook) => void): Promise<Notebook> {
+    let device = storage.local.get("deviceId");
+    if (!device) {
+      device = newDeviceId();
+      storage.local.set("deviceId", device);
+    }
+    const nb = new Notebook(storage, device);
+    const text = await storage.readNotebook();
+    nb.lastDiskText = text;
+    if (text) nb.merge(JSON.parse(text) as NotebookFile, { silent: true });
+    else if (seed) {
+      seed(nb);
+      await nb.save();
+    }
+    return nb;
+  }
+
+  // ---------- reading ----------
+
+  private live(id: string): Rec | null {
+    const r = this.recs.get(id);
+    if (!r || r.get("deleted")?.v === true || !r.has("kind")) return null;
+    return r;
+  }
+
+  getPage(id: string): PageMeta | null {
+    if (this.metaCache.has(id)) return this.metaCache.get(id)!;
+    const r = this.live(id);
+    let meta: PageMeta | null = null;
+    if (r && id !== SETTINGS) {
+      const val = (f: string) => r.get(f)?.v;
+      const props: Record<string, PropertyValue> = {};
+      let latest = "";
+      for (const [f, c] of r) {
+        if (f.startsWith("p:") && c.v !== null && c.v !== undefined) props[f.slice(2)] = c.v as PropertyValue;
+        if (c.t > latest) latest = c.t;
+      }
+      meta = {
+        id,
+        parentId: (val("parentId") as string | null) ?? null,
+        kind: val("kind") === "database" ? "database" : "page",
+        title: (val("title") as string) ?? "",
+        icon: (val("icon") as string | null) ?? null,
+        schema: (val("schema") as PageMeta["schema"]) ?? null,
+        props,
+        position: (val("position") as number) ?? 0,
+        createdAt: (val("createdAt") as string) ?? stampToIso(latest),
+        updatedAt: stampToIso(latest),
+        trashedAt: (val("trashedAt") as string | null) ?? null,
+      };
+    }
+    this.metaCache.set(id, meta);
+    return meta;
+  }
+
+  listPages(): PageMeta[] {
+    const out: PageMeta[] = [];
+    for (const id of this.recs.keys()) {
+      const p = this.getPage(id);
+      if (p) out.push(p);
+    }
+    return out.sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
+  }
+
+  getContent(id: string): unknown[] | null {
+    const r = this.live(id);
+    if (!r) return null;
+    return (r.get("content")?.v as unknown[]) ?? [];
+  }
+
+  private plainText(id: string): string {
+    if (!this.textCache.has(id)) this.textCache.set(id, extractText(this.getContent(id) ?? []));
+    return this.textCache.get(id)!;
+  }
+
+  search(q: string, limit = 20): { id: string; snippet: string }[] {
+    const needle = q.toLowerCase();
+    const hits: { id: string; snippet: string; inTitle: boolean; updated: string }[] = [];
+    for (const p of this.listPages()) {
+      if (p.trashedAt) continue;
+      const text = this.plainText(p.id);
+      const inTitle = p.title.toLowerCase().includes(needle);
+      const i = text.toLowerCase().indexOf(needle);
+      if (!inTitle && i < 0) continue;
+      const snippet = i < 0 ? "" : text.slice(Math.max(0, i - 40), i + q.length + 60);
+      hits.push({ id: p.id, snippet, inTitle, updated: p.updatedAt });
+    }
+    hits.sort((a, b) => Number(b.inTitle) - Number(a.inTitle) || b.updated.localeCompare(a.updated));
+    return hits.slice(0, limit).map(({ id, snippet }) => ({ id, snippet }));
+  }
+
+  getSetting<T = unknown>(key: string): T | null {
+    return (this.recs.get(SETTINGS)?.get(key)?.v as T) ?? null;
+  }
+
+  // ---------- changing ----------
+
+  private set(id: string, field: string, v: unknown, t: string, b?: string) {
+    let r = this.recs.get(id);
+    if (!r) this.recs.set(id, (r = new Map()));
+    r.set(field, b === undefined ? { v, t } : { v, t, b });
+    this.metaCache.delete(id);
+    if (field === "content") this.textCache.delete(id);
+  }
+
+  private changed(origin: "local" | "remote") {
+    this.dirty = true;
+    this.scheduleSave();
+    for (const l of this.listeners) l(origin);
+  }
+
+  setSetting(key: string, value: unknown) {
+    this.set(SETTINGS, key, value, this.clock.tick());
+    this.changed("local");
+  }
+
+  createPage(input: NewPage): PageMeta {
+    this.writePage(input);
+    this.changed("local");
+    return this.getPage(input.id!)!;
+  }
+
+  /** Adds many pages at once (an import). */
+  createMany(inputs: NewPage[]): number {
+    for (const p of inputs) this.writePage(p);
+    this.changed("local");
+    return inputs.length;
+  }
+
+  private writePage(input: NewPage) {
+    const id = (input.id ??= crypto.randomUUID());
+    const t = this.clock.tick();
+    const parentId = input.parentId ?? null;
+    const position =
+      input.position ??
+      Math.max(0, ...this.listPages().filter((p) => p.parentId === parentId).map((p) => p.position)) + 1;
+    this.set(id, "kind", input.kind ?? "page", t);
+    this.set(id, "parentId", parentId, t);
+    this.set(id, "title", input.title ?? "", t);
+    this.set(id, "icon", input.icon ?? null, t);
+    this.set(id, "schema", input.schema ?? null, t);
+    this.set(id, "position", position, t);
+    this.set(id, "createdAt", new Date().toISOString(), t);
+    this.set(id, "trashedAt", null, t);
+    for (const [k, v] of Object.entries(input.props ?? {})) this.set(id, `p:${k}`, v, t);
+    if (input.content?.length) this.set(id, "content", input.content, t, "");
+  }
+
+  updatePage(id: string, patch: PagePatch): PageMeta | null {
+    const r = this.live(id);
+    if (!r) return null;
+    const t = this.clock.tick();
+    for (const f of ["parentId", "title", "icon", "schema", "position"] as const) {
+      if (f in patch && !same(r.get(f)?.v, patch[f])) this.set(id, f, patch[f] ?? null, t);
+    }
+    if (patch.props) {
+      // Only the property values that actually changed, so edits on two devices to
+      // different columns of the same row both survive a merge.
+      const current = this.getPage(id)!.props;
+      for (const [k, v] of Object.entries(patch.props)) if (!same(current[k], v)) this.set(id, `p:${k}`, v, t);
+      for (const k of Object.keys(current)) if (!(k in patch.props)) this.set(id, `p:${k}`, null, t);
+    }
+    this.changed("local");
+    return this.getPage(id);
+  }
+
+  setContent(id: string, content: unknown[]): boolean {
+    const r = this.live(id);
+    if (!r) return false;
+    const prev = r.get("content");
+    if (prev && same(prev.v, content)) return true;
+    this.set(id, "content", content, this.clock.tick(), prev?.t ?? "");
+    this.changed("local");
+    return true;
+  }
+
+  private descendants(id: string): string[] {
+    const children = new Map<string, string[]>();
+    for (const [pid, r] of this.recs) {
+      if (!this.live(pid)) continue;
+      const parent = r.get("parentId")?.v as string | null;
+      if (parent) children.set(parent, [...(children.get(parent) ?? []), pid]);
+    }
+    const out: string[] = [];
+    const walk = (x: string) => {
+      out.push(x);
+      for (const c of children.get(x) ?? []) walk(c);
+    };
+    walk(id);
+    return out;
+  }
+
+  /** Moves a page and everything inside it to the trash. */
+  trashPage(id: string): string[] {
+    const t = this.clock.tick();
+    const when = new Date().toISOString();
+    const ids = this.descendants(id);
+    for (const x of ids) if (!this.getPage(x)?.trashedAt) this.set(x, "trashedAt", when, t);
+    this.changed("local");
+    return ids;
+  }
+
+  restorePage(id: string): string[] {
+    const t = this.clock.tick();
+    const ids = this.descendants(id);
+    for (const x of ids) this.set(x, "trashedAt", null, t);
+    const page = this.getPage(id);
+    if (page?.parentId) {
+      const parent = this.getPage(page.parentId);
+      if (!parent || parent.trashedAt) this.set(id, "parentId", null, t);
+    }
+    this.changed("local");
+    return ids;
+  }
+
+  /** Deletes a page and everything inside it for good. */
+  deletePage(id: string): string[] {
+    const t = this.clock.tick();
+    const ids = this.descendants(id);
+    for (const x of ids) {
+      this.recs.set(x, new Map([["deleted", { v: true, t }]]));
+      this.metaCache.delete(x);
+      this.textCache.delete(x);
+    }
+    this.changed("local");
+    return ids;
+  }
+
+  // ---------- files (images) ----------
+
+  /** Saves an image next to the notebook and returns the address to put in a page. */
+  async putFile(file: Blob, ext: string): Promise<string> {
+    const name = `${crypto.randomUUID()}.${ext.replace(/[^a-z0-9]/gi, "").toLowerCase() || "bin"}`;
+    await this.storage.writeFile(`uploads/${name}`, file);
+    return FILE_PREFIX + name;
+  }
+
+  /** Turns a stored address into one the browser can show. */
+  resolveFileUrl(url: string): Promise<string> {
+    if (!url.startsWith(FILE_PREFIX)) return Promise.resolve(url);
+    if (!this.fileUrls.has(url)) {
+      const name = url.slice(FILE_PREFIX.length);
+      this.fileUrls.set(
+        url,
+        this.storage.readFile(`uploads/${name}`).then((b) => (b ? URL.createObjectURL(b) : "")),
+      );
+    }
+    return this.fileUrls.get(url)!;
+  }
+
+  // ---------- saving & merging ----------
+
+  subscribe(fn: (origin: "local" | "remote") => void) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  toFile(): NotebookFile {
+    const records: NotebookFile["records"] = {};
+    for (const [id, r] of this.recs) {
+      const out: NotebookFile["records"][string] = {};
+      for (const [f, c] of r) out[f] = c.b === undefined ? [c.v, c.t] : [c.v, c.t, c.b];
+      records[id] = out;
+    }
+    return { format: "notebook", version: 1, records };
+  }
+
+  /** Brings in another copy of this notebook (another device, a backup…). Newest change wins. */
+  merge(file: NotebookFile, opts: { silent?: boolean } = {}): MergeResult {
+    if (file?.format !== "notebook") throw new Error("Not a notebook file");
+    let changed = false;
+    let conflicts = 0;
+    for (const [id, fields] of Object.entries(file.records)) {
+      const local = this.recs.get(id);
+      const remoteDeleted = fields.deleted?.[0] === true;
+      if (remoteDeleted) {
+        if (local?.get("deleted")?.v !== true) {
+          this.recs.set(id, new Map([["deleted", { v: true, t: fields.deleted[1] }]]));
+          this.metaCache.delete(id);
+          this.textCache.delete(id);
+          changed = true;
+        }
+        continue;
+      }
+      if (local?.get("deleted")?.v === true) continue;
+      for (const [f, cell] of Object.entries(fields)) {
+        const [v, t, b] = cell;
+        this.clock.observe(t);
+        const mine = local?.get(f);
+        if (mine && mine.t >= t) {
+          if (f === "content" && mine.t !== t) conflicts += this.maybeConflict(id, { v, t, b }, mine);
+          continue;
+        }
+        if (f === "content" && mine) conflicts += this.maybeConflict(id, mine, { v, t, b });
+        this.set(id, f, v, t, b);
+        changed = true;
+      }
+    }
+    if (changed && !opts.silent) this.changed("remote");
+    return { changed, conflicts };
+  }
+
+  /**
+   * `loser` is about to be replaced by (or was beaten by) `winner`. If the losing body was written
+   * on this device and the winner wasn't based on it, both were edited separately: keep the loser.
+   */
+  private maybeConflict(id: string, loser: Cell, winner: Cell): number {
+    const me = this.clock.device;
+    if (parse(loser.t).device !== me) return 0;
+    // Two versions both written here happened one after the other (e.g. restoring an old backup).
+    if (parse(winner.t).device === me) return 0;
+    if (winner.b === loser.t) return 0;
+    const copyId = `conflict-${loser.t}`;
+    if (this.recs.has(copyId)) return 0;
+    const page = this.getPage(id);
+    if (!page) return 0;
+    this.writePage({
+      id: copyId,
+      parentId: page.parentId,
+      kind: "page",
+      title: `${page.title || "Untitled"} (conflicted copy)`,
+      icon: page.icon,
+      props: page.props,
+      content: loser.v as unknown[],
+    });
+    return 1;
+  }
+
+  private scheduleSave() {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => void this.save(), 400);
+  }
+
+  /**
+   * Writes the notebook to storage. If something else changed the file since we last read it
+   * (the desktop app and a browser using the same folder, or a synced folder), merge that first.
+   */
+  save(): Promise<void> {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    this.saving = this.saving.then(async () => {
+      try {
+        await this.pullFromStorage();
+        if (!this.dirty) return;
+        this.dirty = false;
+        const text = JSON.stringify(this.toFile());
+        await this.storage.writeNotebook(text);
+        this.lastDiskText = text;
+      } catch (e) {
+        this.dirty = true;
+        this.onSaveError(e);
+      }
+    });
+    return this.saving;
+  }
+
+  /** Picks up changes another app made to the same notebook file. */
+  async pullFromStorage(): Promise<boolean> {
+    const disk = await this.storage.readNotebook();
+    if (disk === null || disk === this.lastDiskText) return false;
+    this.lastDiskText = disk;
+    const { changed, conflicts } = this.merge(JSON.parse(disk) as NotebookFile);
+    if (conflicts) this.dirty = true;
+    if (changed) this.dirty = true; // our copy now differs from the file; write the merged result
+    return changed;
+  }
+}

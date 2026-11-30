@@ -4,12 +4,11 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
-    "dev:api": "node --watch-path=server server/index.ts",
-    "dev:web": "vite",
+    "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "start": "vite build && NODE_ENV=production node server/index.ts",
-    "test": "vitest run"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "export-old-data": "node scripts/export-old-data.ts"
   },
   "dependencies": {
     "@blocknote/core": "^0.57.0",
@@ -17,7 +16,6 @@
     "@blocknote/react": "^0.57.0",
     "@mantine/core": "^9.8.3",
     "@mantine/hooks": "^9.8.3",
-    "express": "^5.3.0",
     "fflate": "^0.8.3",
     "lucide-react": "^1.84.0",
     "react": "^19.3.1",
@@ -25,7 +23,6 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

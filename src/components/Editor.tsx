@@ -31,6 +31,8 @@ function EditorInner({ pageId, initial }: { pageId: string; initial: unknown[] }
   const editor = useCreateBlockNote({
     initialContent: initial.length ? (initial as PartialBlock[]) : undefined,
     uploadFile: (file) => api.upload(file),
+    // Images are stored as "notebook://uploads/…"; this turns them into something the page can show.
+    resolveFileUrl: (url) => api.resolveFileUrl(url),
   });
 
   // Save a moment after you stop typing, and right away when leaving the page.
@@ -41,7 +43,7 @@ function EditorInner({ pageId, initial }: { pageId: string; initial: unknown[] }
     dirty.current = false;
     api
       .setContent(pageId, editor.document)
-      .catch(() => useStore.getState().setError("Couldn't save. Is the server running? (npm run dev)"));
+      .catch(() => useStore.getState().setError("Couldn't save your last change."));
   };
   useEffect(() => {
     const onUnload = () => save();
