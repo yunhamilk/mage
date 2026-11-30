@@ -67,6 +67,7 @@ it instead* on the welcome screen and choose the .zip.
 - **Page links**: type `@` to link to another page (or make a new one). Pages show what links to them.
 - **Graph**: a map of all your pages and how they connect (sidebar → *Graph*), like Obsidian
 - **Drawing**: `/draw` adds a sketch block (pen, highlighter, eraser, colors, resizable)
+- **Google Sheets**: `/google sheet` shows a sheet in Google's editor right in the page (editable while signed in to Google in that browser; resizable, menus on or off); `/sheets cell` shows one cell's value in your text and refreshes it every minute (sheets shared as "Anyone with the link"; works in the desktop app too)
 - **Combined views**: + → *Combined view* shows rows from several databases together, with
   matching columns merged (e.g. every task from every list on one calendar). Edits go back to
   each row's own database.

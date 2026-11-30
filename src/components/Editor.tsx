@@ -12,6 +12,7 @@ import { BlockNoteView } from "@blocknote/mantine";
 import {
   BlockNoteSchema,
   defaultBlockSpecs,
+  defaultInlineContentSpecs,
   filterSuggestionItems,
   insertOrUpdateBlockForSlashMenu,
   type PartialBlock,
@@ -19,7 +20,7 @@ import {
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import "@blocknote/core/fonts/inter.css";
 import "@blocknote/mantine/style.css";
-import { CircleCheck, FileText, Link2, ListChecks, MousePointerClick, PenTool, Plus, Table2, TableProperties } from "lucide-react";
+import { CircleCheck, FileSpreadsheet, FileText, Link2, ListChecks, MousePointerClick, PenTool, Plus, Sigma, Table2, TableProperties } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { ancestors, displayTitle, useStore } from "../store.ts";
 import { useTheme } from "./theme.ts";
@@ -27,12 +28,21 @@ import { DrawingBlock } from "./blocks/Drawing.tsx";
 import { TaskBlock, defaultTaskDatabase } from "./blocks/Task.tsx";
 import { ButtonBlock } from "./blocks/Button.tsx";
 import { InlineDatabaseBlock } from "./blocks/InlineDatabase.tsx";
+import { SheetBlock, SheetCellInline } from "./blocks/Sheet.tsx";
 import { TEMPLATES } from "../lib/templates.ts";
 import { createRowIn } from "./useDatabase.ts";
 import { setEditorPage } from "./editorPage.ts";
 
 const schema = BlockNoteSchema.create({
-  blockSpecs: { ...defaultBlockSpecs, drawing: DrawingBlock(), task: TaskBlock(), database: InlineDatabaseBlock(), button: ButtonBlock() },
+  blockSpecs: {
+    ...defaultBlockSpecs,
+    drawing: DrawingBlock(),
+    task: TaskBlock(),
+    database: InlineDatabaseBlock(),
+    button: ButtonBlock(),
+    sheet: SheetBlock(),
+  },
+  inlineContentSpecs: { ...defaultInlineContentSpecs, sheetCell: SheetCellInline },
 });
 type Editor = typeof schema.BlockNoteEditor;
 
@@ -154,6 +164,22 @@ function slashItems(editor: Editor, here: string): DefaultReactSuggestionItem[] 
       onItemClick: () => {
         insertOrUpdateBlockForSlashMenu(editor, { type: "database", props: { dbId: "" } });
       },
+    },
+    {
+      title: "Google Sheet",
+      subtext: "A spreadsheet from Google Sheets you can edit right here",
+      aliases: ["sheet", "sheets", "google", "spreadsheet", "excel", "embed"],
+      group: "Google Sheets",
+      icon: <FileSpreadsheet size={18} />,
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "sheet", props: { url: "" } }),
+    },
+    {
+      title: "Google Sheets cell",
+      subtext: "One cell's value in your text, kept up to date",
+      aliases: ["cell", "sheet", "sheets", "google", "value", "live", "number", "spreadsheet"],
+      group: "Google Sheets",
+      icon: <Sigma size={18} />,
+      onItemClick: () => editor.insertInlineContent([{ type: "sheetCell", props: { sheet: "", gid: "", cell: "" } }, " "]),
     },
     {
       title: "Task",

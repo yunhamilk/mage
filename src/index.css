@@ -1259,3 +1259,30 @@ body.row-dragging, body.row-dragging * { cursor: grabbing !important; user-selec
 .tp-h3 { font-size: 0.8125rem; font-weight: 600; }
 .theme-warning { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; max-width: 840px; background: var(--c-yellow-bg); color: var(--c-yellow-fg); }
 .theme-presets { align-items: center; margin: 12px 0 4px; }
+
+/* ---------- Google Sheets in pages ---------- */
+.sheet-icon { color: #188038; flex-shrink: 0; }
+.sheet-embed { width: 100%; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin: 4px 0; background: var(--bg); }
+.sheet-embed.choosing { padding: 12px 14px; }
+.sheet-embed-head { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--border); font-size: 0.8125rem; }
+.sheet-embed-name { font-weight: 500; color: var(--text-2); }
+.sheet-embed-head .spacer { flex: 1; }
+.sheet-frame { display: block; width: 100%; border: 0; background: #fff; }
+.sheet-embed-note { display: grid; place-items: center; padding: 20px; text-align: center; color: var(--text-3); background: var(--bg-subtle); }
+.sheet-resize { height: 8px; cursor: ns-resize; background: var(--bg-subtle); border-top: 1px solid var(--border); touch-action: none; }
+.sheet-resize:hover { background: var(--bg-hover); }
+.sheet-setup { display: flex; gap: 8px; margin-top: 8px; }
+.sheet-setup .input { flex: 1; }
+.sheet-hint { font-size: 0.75rem; color: var(--text-3); margin: 6px 0 0; line-height: 1.45; }
+.sheet-hint.warn { color: var(--danger); }
+.sheet-cell {
+  display: inline-flex; align-items: center; gap: 3px; padding: 0 4px; border-radius: 4px; cursor: pointer;
+  background: color-mix(in srgb, #188038 9%, transparent); font-variant-numeric: tabular-nums;
+}
+.sheet-cell:hover { background: color-mix(in srgb, #188038 16%, transparent); }
+.sheet-cell .sheet-icon { opacity: 0.8; }
+.sheet-cell.unset { color: var(--text-3); font-style: italic; }
+.sheet-cell.warn { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.cell-setup, .cell-details { display: flex; flex-direction: column; gap: 6px; padding: 2px 4px 4px; }
+.cell-setup .field { display: flex; flex-direction: column; gap: 3px; font-size: 0.75rem; color: var(--text-2); }
+.cell-value { font-size: 1.375rem; font-weight: 600; font-variant-numeric: tabular-nums; word-break: break-word; }

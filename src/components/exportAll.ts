@@ -7,8 +7,26 @@ import { Computer } from "../lib/compute.ts";
 import { download, fileName, toCsv } from "../lib/exporters.ts";
 import { today } from "../lib/dates.ts";
 import type { PageMeta } from "../lib/types.ts";
+import { parseCellRef } from "../lib/sheets.ts";
+import { lastCellValue } from "./sheetCells.ts";
 
 let editor: BlockNoteEditor | null = null;
+
+/** Google Sheets cells in text become their last value read (or the cell's name). */
+function plainSheetCells(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(plainSheetCells);
+  if (!node || typeof node !== "object") return node;
+  const o = node as Record<string, unknown>;
+  if (o.type === "sheetCell") {
+    const p = (o.props ?? {}) as { sheet?: string; gid?: string; cell?: string };
+    const c = p.cell ? parseCellRef(p.cell) : null;
+    const value = p.sheet && c ? lastCellValue(p.gid ? { id: p.sheet, gid: p.gid } : { id: p.sheet }, c) : null;
+    return { type: "text", text: value ?? `[${p.cell || "sheet cell"}]`, styles: {} };
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(o)) out[k] = k === "props" ? v : plainSheetCells(v);
+  return out;
+}
 
 /** A page body as Markdown (some special blocks, like drawings, become a short note). */
 export function pageMarkdown(id: string): string {
@@ -21,7 +39,8 @@ export function pageMarkdown(id: string): string {
     if (t === "task") return { type: "paragraph", content: `[Task: ${nb.getPage(String((b as { props: { rowId: string } }).props.rowId))?.title ?? ""}]` };
     if (t === "button") return { type: "paragraph", content: `[Button: ${String((b as { props: { label?: string } }).props.label ?? "")}]` };
     if (t === "database") return { type: "paragraph", content: `[Database: ${nb.getPage(String((b as { props: { dbId: string } }).props.dbId))?.title ?? ""}]` };
-    return b;
+    if (t === "sheet") return { type: "paragraph", content: `[Google Sheet: ${String((b as { props: { url?: string } }).props.url ?? "")}]` };
+    return plainSheetCells(b);
   });
   let md = "";
   try {
