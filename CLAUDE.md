@@ -13,7 +13,7 @@ calendar overlay, Notion import. Local-first: no server; each user's notes stay 
    (owner still needs to create the repo and enable Pages)
 4. ✅ Sync: `src/engine/sync.ts` (one `notebook-<device>.json` per device, merge the rest) through Google
    Drive (`syncTargets.ts`, drive.file) or a synced folder; untested against real Google (needs a client ID)
-5. ✅ `public/privacy.html` draft (owner: add contact email) + verification checklist in README
+5. ✅ `public/privacy.html` (contact: yunha.create@gmail.com) + verification checklist in README
 
 ## Tech
 - Vite + React 19 + TypeScript, zustand, BlockNote (Mantine), lucide-react, fflate (zip)

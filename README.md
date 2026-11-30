@@ -115,7 +115,7 @@ place you choose; every device merges the others' files. No server is involved.
    `VITE_GOOGLE_CLIENT_ID` = your Google OAuth client ID. Add the site's address (for example
    `https://<you>.github.io`) under *Authorized JavaScript origins* in Google Cloud.
 
-The privacy policy is at `public/privacy.html` (published as `/privacy.html`). Put your contact email in it.
+The privacy policy is at `public/privacy.html` (published as `/privacy.html`).
 
 ### Google verification checklist (to let anyone sign in)
 
