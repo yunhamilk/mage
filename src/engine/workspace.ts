@@ -6,6 +6,7 @@ import { askToKeepData, browserStorage } from "./browserStorage.ts";
 import { pickFolder, reconnectFolder, savedFolder } from "./folderStorage.ts";
 import { desktopBridge, desktopStorage } from "./desktopStorage.ts";
 import { applyAccent, applyFont } from "../lib/palette.ts";
+import { SETTING as COLORS_SETTING, applyThemeColors } from "../lib/themeColors.ts";
 
 const CHOICE_KEY = "notebook.storage"; // "browser" | "folder"
 
@@ -38,10 +39,19 @@ function writeChoice(c: "browser" | "folder") {
   }
 }
 
+/** The accent, font and your own colors from Settings. */
+function applyLooks(nb: Notebook) {
+  applyAccent(nb.getSetting<string>("theme.accent"));
+  applyFont(nb.getSetting<string>("theme.font"));
+  applyThemeColors(nb.getSetting(COLORS_SETTING));
+}
+
 async function use(storage: Storage, withStarterPages = true) {
-  current = await Notebook.open(storage, withStarterPages ? seed : undefined);
-  applyAccent(current.getSetting<string>("theme.accent"));
-  applyFont(current.getSetting<string>("theme.font"));
+  const nb = await Notebook.open(storage, withStarterPages ? seed : undefined);
+  current = nb;
+  applyLooks(nb);
+  // Colors and fonts changed on another device arrive with sync.
+  nb.subscribe((origin) => origin === "remote" && current === nb && applyLooks(nb));
   if (!listening) {
     listening = true;
     // Pick up changes from other apps using the same folder whenever you come back to this window.

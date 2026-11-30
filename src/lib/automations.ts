@@ -173,14 +173,14 @@ export function runActions(
   let current = row;
   for (const act of a.actions) {
     if (act.type === "notify") {
-      messages.push(fillIn(act.message || "{Name}", current, schema));
+      messages.push(fillIn(act.message || "{Name}", current, schema, now));
       continue;
     }
     if (act.type === "createRow") {
       creates.push({
         databaseId: act.databaseId,
         // A template's own name is used when the title is left blank.
-        title: act.title ? fillIn(act.title, current, schema) : act.templateId ? "" : fillIn("{Name}", current, schema),
+        title: act.title ? fillIn(act.title, current, schema, now) : act.templateId ? "" : fillIn("{Name}", current, schema, now),
         linkVia: act.linkVia,
         templateId: act.templateId,
         open: act.open,
@@ -210,11 +210,11 @@ export function runActions(
       continue;
     }
     if (act.type === "open") {
-      if (act.pageId || act.url) opens.push({ pageId: act.pageId, url: act.url ? fillIn(act.url, current, schema) : undefined });
+      if (act.pageId || act.url) opens.push({ pageId: act.pageId, url: act.url ? fillIn(act.url, current, schema, now) : undefined });
       continue;
     }
     if (act.type === "insert") {
-      inserts.push({ kind: act.kind, text: fillIn(act.text, current, schema) });
+      inserts.push({ kind: act.kind, text: fillIn(act.text, current, schema, now) });
       continue;
     }
     if (act.type === "confirm") continue; // asked by whoever runs the steps (a button)

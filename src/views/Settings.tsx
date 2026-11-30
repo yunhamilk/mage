@@ -38,6 +38,7 @@ import { CalendarLinks } from "./CalendarLinks.tsx";
 import { Lock, LockOpen, Plus, X } from "lucide-react";
 import { ACCENTS, PRESETS, applyAccent, applyFont } from "../lib/palette.ts";
 import { ColorSwatch, addMyColor, myColors } from "../components/ColorPicker.tsx";
+import { ThemeColorEditor } from "../components/ThemeColorEditor.tsx";
 
 export function Settings() {
   const pref = useThemePref();
@@ -826,7 +827,9 @@ function ColorSettings() {
   return (
     <section className="settings-section">
       <h2>Colors</h2>
+      <ThemeColorEditor />
       <h3>Accent</h3>
+      <p className="muted small">Buttons, links and highlights.</p>
       <div className="palette-row">
         {ACCENTS.map((c) => (
           <button
