@@ -1,0 +1,152 @@
+// The desktop app. It shows the same app as the website, but saves notes to a real folder
+// (Documents/Notebook unless you pick another) and can download private calendar links.
+const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+
+// For testing: NOTEBOOK_PROFILE keeps app data elsewhere, NOTEBOOK_FOLDER picks the notebook
+// folder, NOTEBOOK_HIDDEN runs without showing a window.
+if (process.env.NOTEBOOK_PROFILE) app.setPath("userData", process.env.NOTEBOOK_PROFILE);
+
+const settingsFile = () => path.join(app.getPath("userData"), "settings.json");
+
+async function readSettings() {
+  try {
+    return JSON.parse(await fs.readFile(settingsFile(), "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+async function notebookFolder() {
+  if (process.env.NOTEBOOK_FOLDER) return process.env.NOTEBOOK_FOLDER;
+  const s = await readSettings();
+  return s.folder || path.join(app.getPath("documents"), "Notebook");
+}
+
+/** Only files inside the notebook folder can be touched. */
+async function inside(name) {
+  const root = await notebookFolder();
+  const full = path.resolve(root, name);
+  if (full !== root && !full.startsWith(root + path.sep)) throw new Error("Outside the notebook folder");
+  return full;
+}
+
+async function writeSafely(full, data) {
+  await fs.mkdir(path.dirname(full), { recursive: true });
+  // Write a temporary file, then swap it in, so a crash never leaves a half-written notebook.
+  const tmp = `${full}.${process.pid}.tmp`;
+  await fs.writeFile(tmp, data);
+  await fs.rename(tmp, full);
+}
+
+const missing = (e) => e && e.code === "ENOENT";
+
+ipcMain.handle("nb:folder", () => notebookFolder());
+
+ipcMain.handle("nb:chooseFolder", async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const r = await dialog.showOpenDialog(win, {
+    title: "Choose where to keep your notebook",
+    defaultPath: await notebookFolder(),
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const s = await readSettings();
+  s.folder = r.filePaths[0];
+  await writeSafely(settingsFile(), JSON.stringify(s, null, 2));
+  return s.folder;
+});
+
+ipcMain.handle("nb:readText", async (_e, name) => {
+  try {
+    return await fs.readFile(await inside(name), "utf8");
+  } catch (e) {
+    if (missing(e)) return null;
+    throw e;
+  }
+});
+
+ipcMain.handle("nb:writeText", async (_e, name, text) => writeSafely(await inside(name), text));
+
+ipcMain.handle("nb:readBytes", async (_e, name) => {
+  try {
+    return new Uint8Array(await fs.readFile(await inside(name)));
+  } catch (e) {
+    if (missing(e)) return null;
+    throw e;
+  }
+});
+
+ipcMain.handle("nb:writeBytes", async (_e, name, bytes) => writeSafely(await inside(name), Buffer.from(bytes)));
+
+ipcMain.handle("nb:list", async (_e, dir) => {
+  try {
+    return (await fs.readdir(await inside(dir))).filter((n) => !n.startsWith("."));
+  } catch (e) {
+    if (missing(e)) return [];
+    throw e;
+  }
+});
+
+// Calendar links: only web addresses, at most 20 MB, give up after 20 seconds.
+ipcMain.handle("nb:fetchText", async (_e, url) => {
+  const u = new URL(url);
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("Only web links are allowed");
+  const res = await fetch(u, { signal: AbortSignal.timeout(20_000), redirect: "follow" });
+  if (!res.ok) throw new Error(`The calendar link answered ${res.status}`);
+  const text = await res.text();
+  if (text.length > 20_000_000) throw new Error("That calendar is too big");
+  return text;
+});
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 840,
+    minWidth: 420,
+    minHeight: 400,
+    title: "Notebook",
+    show: !process.env.NOTEBOOK_HIDDEN,
+    backgroundColor: "#ffffff",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+
+  // Links to websites open in your normal browser, not inside the app.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/i.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (event, url) => {
+    if (url.startsWith("file:") || url.startsWith(process.env.NOTEBOOK_DEV_URL || "\0")) return;
+    event.preventDefault();
+    if (/^https?:/i.test(url)) shell.openExternal(url);
+  });
+
+  if (process.env.NOTEBOOK_DEV_URL) win.loadURL(process.env.NOTEBOOK_DEV_URL);
+  else win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
+}
+
+// Only one copy of the app at a time, so two windows never write the notebook at once.
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on("second-instance", () => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
+  app.whenReady().then(createWindow);
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") app.quit();
+  });
+}

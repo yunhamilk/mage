@@ -90,7 +90,8 @@ function StorageSettings() {
       )}
       {kind === "desktop" && (
         <p>
-          In <code className="inline">{desktopFolder ?? "…"}</code>
+          In <code className="inline">{desktopFolder ?? "…"}</code>. Pick a folder in iCloud Drive or Dropbox
+          to have it copied to your other computers.
         </p>
       )}
       <p className="muted small">
@@ -116,6 +117,23 @@ function StorageSettings() {
             }
           >
             Move to a folder…
+          </button>
+        )}
+        {kind === "desktop" && (
+          <button
+            className="btn"
+            disabled={!!busy}
+            onClick={() =>
+              run("move", async () => {
+                const bridge = desktopBridge()!;
+                await nb.save();
+                const chosen = await bridge.chooseFolder();
+                // Reopen so the app picks up the notebook in the new folder (or starts one there).
+                if (chosen) window.location.reload();
+              })
+            }
+          >
+            Change folder…
           </button>
         )}
         {kind === "folder" && (

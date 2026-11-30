@@ -24,6 +24,26 @@ The first time, it asks where to save your notes:
 
 Settings has *Download backup*, *Restore from backup*, and *Move to a folder*.
 
+## Desktop app
+
+```bash
+npm run desktop          # build and open the desktop app
+npm run desktop:dev      # same, but reloads as you edit code
+npm run package:mac      # make release/Notebook-<version>-<arch>.dmg (Apple Silicon + Intel)
+npm run package:win      # make a Windows installer (best built on Windows)
+```
+
+The desktop app keeps notes in `~/Documents/Notebook` (Settings → *Change folder…*). Pick a
+folder inside iCloud Drive or Dropbox to have it copied to your other computers. In Chrome or Edge,
+the website can open the same folder.
+
+It isn't signed with an Apple developer certificate ($99/year), so the first time someone opens
+it, macOS says it "can't be opened". They go to **System Settings → Privacy & Security** and
+click **Open Anyway** (once). Windows shows "Windows protected your PC": **More info → Run anyway**.
+
+Calendars in the desktop app: Settings → *Calendar links* → paste a private calendar link
+(Google Calendar: Settings → your calendar → *Secret address in iCal format*).
+
 ### Coming from the first version (data/notebook.db)
 
 ```bash
@@ -78,6 +98,7 @@ src/
   store.ts       the screens' copy of the pages; edits go straight to the engine
   components/    shared UI (sidebar, editor, popovers, property editors)
   views/         screens (start, page, database views, home, trash, settings)
+electron/        the desktop app: window, folder access, calendar downloads (main.cjs, preload.cjs)
 scripts/         one-off tools (moving data from the first version)
 ```
 

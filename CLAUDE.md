@@ -5,7 +5,7 @@ calendar overlay, Notion import. Local-first: no server; each user's notes stay 
 
 ## Plan (agreed 2026-11-29)
 1. ✅ Local-first engine shared by website and desktop app (`src/engine/`)
-2. Desktop app (Electron) + private calendar links (.ics)
+2. ✅ Desktop app (Electron) + private calendar links (.ics)
 3. Website on GitHub Pages: folder storage in Chrome/Edge, browser storage elsewhere with backup
    warnings, Google sign-in for calendar
 4. Optional sync through the user's own Google Drive (drive.file scope; one file per device)
@@ -26,6 +26,12 @@ calendar overlay, Notion import. Local-first: no server; each user's notes stay 
   folder (File System Access), desktop (Electron preload bridge), and backup zips.
 - Images in pages are stored as `notebook://uploads/<name>` and resolved by `resolveFileUrl`.
 - A row is a page whose parent is a `database` page; row values are fields `p:<propertyId>`.
+
+## Desktop app
+- `electron/main.cjs` + `preload.cjs` expose `window.notebookDesktop` (file ops limited to the notebook
+  folder, plus `fetchText` for .ics links). Test with NOTEBOOK_HIDDEN=1 NOTEBOOK_PROFILE=… NOTEBOOK_FOLDER=…
+  and `--remote-debugging-port` so a real user's Documents/Notebook is never touched.
+- Everything is bundled by Vite, so all npm packages are devDependencies (keeps node_modules out of the app).
 
 ## Conventions
 - The owner is new to coding: explain changes plainly and commit after each working feature.

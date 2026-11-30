@@ -8,28 +8,69 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "export-old-data": "node scripts/export-old-data.ts"
+    "export-old-data": "node scripts/export-old-data.ts",
+    "desktop": "vite build && electron .",
+    "desktop:dev": "concurrently -k -n web,app \"vite\" \"wait-on http://localhost:5174 && NOTEBOOK_DEV_URL=http://localhost:5174 electron .\"",
+    "package:mac": "vite build && electron-builder --mac",
+    "package:win": "vite build && electron-builder --win"
   },
-  "dependencies": {
+  "devDependencies": {
     "@blocknote/core": "^0.57.0",
     "@blocknote/mantine": "^0.57.0",
     "@blocknote/react": "^0.57.0",
     "@mantine/core": "^9.8.3",
     "@mantine/hooks": "^9.8.3",
-    "fflate": "^0.8.3",
-    "lucide-react": "^1.84.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "zustand": "^5.1.0"
-  },
-  "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "concurrently": "^10.0.7",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "fflate": "^0.8.3",
+    "lucide-react": "^1.84.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wait-on": "^9.5.1",
+    "zustand": "^5.1.0"
+  },
+  "description": "A personal notebook: pages, databases and calendars, saved on your own computer.",
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "app.notebook.desktop",
+    "productName": "Notebook",
+    "files": [
+      "dist/**/*",
+      "electron/**/*"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": null
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }
