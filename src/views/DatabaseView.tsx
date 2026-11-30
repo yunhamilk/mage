@@ -138,8 +138,9 @@ export function DatabaseView({
     writeView(viewSlot, id);
   };
 
-  // Blocks dragged from a page (⠿) can be dropped on this database: on a Files & media cell, a row or
-  // card (into its page), a board column (a new row in that column), or anywhere else (a new row).
+  // Blocks dragged from a page (⠿) can be dropped on this database (see blockDrag.ts): on a Files &
+  // media cell, a row or card (into its page), a board column (a new row in that column), or
+  // anywhere else (a new row).
   const blockDragging = useBlockDragging();
   const dropZone = useBlockDropZone((under, d) => {
     const root = under.closest<HTMLElement>(".database");
@@ -147,7 +148,7 @@ export function DatabaseView({
     const filesEl = under.closest<HTMLElement>("[data-files-prop]");
     if (rowEl && filesEl && rowEl.contains(filesEl) && allFiles(d))
       return { target: { kind: "files", rowId: rowEl.dataset.rowId!, propId: filesEl.dataset.filesProp! }, el: filesEl };
-    if (rowEl) return { target: { kind: "row", rowId: rowEl.dataset.rowId! }, el: rowEl };
+    if (rowEl) return { target: { kind: "page", pageId: rowEl.dataset.rowId! }, el: rowEl };
     if (dbApi.combined || !root) return null;
     const col = under.closest<HTMLElement>("[data-group-prop]");
     const groupProps: Record<string, PropertyValue> = {};

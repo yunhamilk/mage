@@ -23,6 +23,7 @@ import type { PageMeta } from "../lib/types.ts";
 import { MenuItem, Popover, usePopover } from "./Popover.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { useSync } from "./syncRunner.ts";
+import { useBlockDropZone } from "./blockDrag.ts";
 
 // Which pages are expanded in the sidebar (remembered in this browser).
 const OPEN_KEY = "notebook.sidebar.open";
@@ -109,6 +110,16 @@ export function NewMenu({
 
 export function Sidebar({ route, onSearch }: { route: Route; onSearch: () => void }) {
   const pages = useStore((s) => s.pages);
+  // A block dragged from a page (⠿) can be dropped on a page here (it moves into it) or on a
+  // database (it becomes a new row). See blockDrag.ts.
+  const dropZone = useBlockDropZone((under, d) => {
+    const item = under.closest<HTMLElement>(".tree-item[data-page-id]");
+    const p = item ? useStore.getState().pages[item.dataset.pageId!] : undefined;
+    if (!item || !p || p.id === d.pageId) return null;
+    if (p.kind === "database")
+      return p.schema?.sources ? null : { target: { kind: "new", dbId: p.id }, el: item, label: "New row" };
+    return { target: { kind: "page", pageId: p.id }, el: item, label: "Move here" };
+  });
   const [open, setOpen] = useState(readOpen);
   const newPop = usePopover();
   const [dropTop, setDropTop] = useState(false);
@@ -132,7 +143,7 @@ export function Sidebar({ route, onSearch }: { route: Route; onSearch: () => voi
   const top = sidebarChildren(pages, null);
 
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" ref={dropZone}>
       <div className="side-brand">
         <span className="brand-mark">M</span>
         Mage
@@ -267,6 +278,7 @@ function TreeItem({
     <>
       <div
         className={`tree-item ${activeId === page.id ? "active" : ""} ${drop ? `drop-${drop}` : ""}`}
+        data-page-id={page.id}
         style={{ paddingLeft: 8 + depth * 14 }}
         draggable
         onDragStart={(e) => {

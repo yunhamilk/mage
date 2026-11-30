@@ -3,9 +3,20 @@
 //   "@" links to another page (these links power backlinks and the graph view)
 import { useEffect, useRef, useState } from "react";
 import {
+  BlockColorsItem,
+  DragHandleMenu,
+  RemoveBlockItem,
+  SideMenu,
+  SideMenuController,
   SuggestionMenuController,
+  TableColumnHeaderItem,
+  TableRowHeaderItem,
   getDefaultReactSlashMenuItems,
+  useBlockNoteEditor,
+  useComponentsContext,
   useCreateBlockNote,
+  useDictionary,
+  useExtensionState,
   type DefaultReactSuggestionItem,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/mantine";
@@ -31,8 +42,8 @@ import { InlineDatabaseBlock } from "./blocks/InlineDatabase.tsx";
 import { SheetBlock, SheetCellInline } from "./blocks/Sheet.tsx";
 import { TEMPLATES } from "../lib/templates.ts";
 import { createRowIn } from "./useDatabase.ts";
-import { setEditorPage } from "./editorPage.ts";
-import { endBlockDrag, startBlockDrag } from "./blockDrag.ts";
+import { editorPage, setEditorPage } from "./editorPage.ts";
+import { askMoveTo, endBlockDrag, startBlockDrag } from "./blockDrag.ts";
 
 const schema = BlockNoteSchema.create({
   blockSpecs: {
@@ -122,6 +133,7 @@ function EditorInner({ pageId, initial, readOnly }: { pageId: string; initial: u
       theme={theme}
       editable={!readOnly}
       slashMenu={false}
+      sideMenu={false}
       onChange={() => {
         dirty.current = true;
         if (timer.current) clearTimeout(timer.current);
@@ -133,7 +145,41 @@ function EditorInner({ pageId, initial, readOnly }: { pageId: string; initial: u
         getItems={async (q) => filterSuggestionItems(withExtras(getDefaultReactSlashMenuItems(editor), slashItems(editor, pageId)), q)}
       />
       <SuggestionMenuController triggerCharacter="@" getItems={async (q) => pageLinkItems(editor, pageId, q)} />
+      <SideMenuController sideMenu={(props) => <SideMenu {...props} dragHandleMenu={DragMenu} />} />
     </BlockNoteView>
+  );
+}
+
+/** The ⠿ menu: BlockNote's own items, plus Move to… (blockDrag.ts). */
+function DragMenu() {
+  const dict = useDictionary();
+  return (
+    <DragHandleMenu>
+      <RemoveBlockItem>{dict.drag_handle.delete_menuitem}</RemoveBlockItem>
+      <BlockColorsItem>{dict.drag_handle.colors_menuitem}</BlockColorsItem>
+      <MoveToItem />
+      <TableRowHeaderItem>{dict.drag_handle.header_row_menuitem}</TableRowHeaderItem>
+      <TableColumnHeaderItem>{dict.drag_handle.header_column_menuitem}</TableColumnHeaderItem>
+    </DragHandleMenu>
+  );
+}
+
+function MoveToItem() {
+  const Components = useComponentsContext()!;
+  const editor = useBlockNoteEditor<any, any, any>(); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const block = useExtensionState(SideMenuExtension, { editor, selector: (s) => s?.block });
+  if (!block || editor.isEditable === false) return null;
+  return (
+    <Components.Generic.Menu.Item
+      className="bn-menu-item"
+      onClick={() => {
+        const chosen = editor.getSelection()?.blocks ?? [];
+        const ids = chosen.length > 1 && chosen.some((b) => b.id === block.id) ? chosen.map((b) => b.id) : [block.id];
+        askMoveTo({ editor, ids, pageId: editorPage(editor) });
+      }}
+    >
+      Move to…
+    </Components.Generic.Menu.Item>
   );
 }
 
