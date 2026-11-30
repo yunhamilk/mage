@@ -39,7 +39,7 @@ export function notify(n: Omit<Toast, "id">) {
   setTimeout(() => useToasts.getState().dismiss(toast.id), 12_000);
   if (canNotify() && Notification.permission === "granted") {
     try {
-      const sys = new Notification(n.title || "Notebook", { body: n.body, tag: toast.id });
+      const sys = new Notification(n.title || "Mage", { body: n.body, tag: toast.id });
       sys.onclick = () => {
         open(n.pageId);
         sys.close();

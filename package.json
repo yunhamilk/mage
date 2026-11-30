@@ -1,5 +1,5 @@
 {
-  "name": "notebook",
+  "name": "mage",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -13,7 +13,7 @@
     "desktop:dev": "concurrently -k -n web,app \"vite\" \"wait-on http://localhost:5174 && NOTEBOOK_DEV_URL=http://localhost:5174 electron .\"",
     "package:mac": "vite build && electron-builder --mac",
     "package:win": "vite build && electron-builder --win",
-    "install:mac": "vite build && electron-builder --mac dir --arm64 && rm -rf /Applications/Notebook.app && cp -R release/mac-arm64/Notebook.app /Applications/"
+    "install:mac": "vite build && electron-builder --mac dir --arm64 && rm -rf /Applications/Mage.app && cp -R release/mac-arm64/Mage.app /Applications/"
   },
   "devDependencies": {
     "@blocknote/core": "^0.57.0",
@@ -41,11 +41,11 @@
     "wait-on": "^9.5.1",
     "zustand": "^5.1.0"
   },
-  "description": "A personal notebook: pages, databases and calendars, saved on your own computer.",
+  "description": "Mage: pages, databases and calendars, saved on your own computer.",
   "main": "electron/main.cjs",
   "build": {
-    "appId": "app.notebook.desktop",
-    "productName": "Notebook",
+    "appId": "app.mage.desktop",
+    "productName": "Mage",
     "files": [
       "dist/**/*",
       "electron/**/*"

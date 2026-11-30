@@ -21,7 +21,7 @@ export async function downloadBackup(nb: Notebook) {
   const blob = await makeBackup(nb);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `Notebook backup ${today()}.zip`;
+  a.download = `Mage backup ${today()}.zip`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
   nb.storage.local.set("lastBackup", new Date().toISOString());

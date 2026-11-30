@@ -1,5 +1,5 @@
 // The two places devices can sync through:
-//   - Google Drive (website): a "Notebook sync" folder in your Drive. The app can only see files it
+//   - Google Drive (website): a "Mage sync" folder in your Drive. The app can only see files it
 //     made itself (drive.file permission), never the rest of your Drive.
 //   - A folder that's already synced between your computers (desktop app or Chrome folder): iCloud
 //     Drive, Dropbox, or Google Drive for desktop. Each device adds its own file next to notebook.json.
@@ -9,7 +9,7 @@ import { googleAccessToken, markGoogleExpired } from "../lib/calendar/google.ts"
 
 const API = "https://www.googleapis.com/drive/v3";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
-const FOLDER_NAME = "Notebook sync";
+const FOLDER_NAME = "Mage sync";
 const FOLDER_KEY = "notebook.drive.folder";
 
 export class SignInNeeded extends Error {}

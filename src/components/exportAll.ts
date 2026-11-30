@@ -74,9 +74,9 @@ export async function exportEverything() {
     if (blob) files[name] = new Uint8Array(await blob.arrayBuffer());
   }
   files["README.txt"] = strToU8(
-    "Exported from Notebook.\n\nPages are Markdown (.md) files; databases are spreadsheets (.csv) that open in Excel, Numbers or Google Sheets.\nImages are in uploads/.\nFor a copy you can restore into Notebook, use Settings → Download backup instead.\n",
+    "Exported from Mage.\n\nPages are Markdown (.md) files; databases are spreadsheets (.csv) that open in Excel, Numbers or Google Sheets.\nImages are in uploads/.\nFor a copy you can restore into Mage, use Settings → Download backup instead.\n",
   );
-  download(`Notebook export ${today()}.zip`, zipSync(files) as BlobPart, "application/zip");
+  download(`Mage export ${today()}.zip`, zipSync(files) as BlobPart, "application/zip");
 }
 
 /** Prints the current page (choose "Save as PDF" in the print window). */

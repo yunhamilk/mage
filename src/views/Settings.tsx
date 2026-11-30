@@ -200,14 +200,14 @@ function SyncSettings() {
         <ol className="steps">
           <li>
             On the website (on your phone or another computer), choose <em>Sync with Google Drive</em>. It makes a
-            folder called <em>Notebook sync</em> in your Google Drive.
+            folder called <em>Mage sync</em> in your Google Drive.
           </li>
           <li>
             On your Mac, install{" "}
             <a className="link" href="https://www.google.com/drive/download/" target="_blank" rel="noreferrer">
               Google Drive for desktop
             </a>
-            . In the Notebook app, Settings → <em>Change folder…</em> and pick <em>Google Drive → My Drive → Notebook sync</em>.
+            . In the Mage app, Settings → <em>Change folder…</em> and pick <em>Google Drive → My Drive → Mage sync</em>.
           </li>
           <li>
             Then click <em>This folder is synced</em> here. Both now share the same notes.
@@ -331,7 +331,7 @@ function ReminderSettings() {
           {perm === "granted"
             ? "Notifications are on."
             : perm === "denied"
-              ? "Notifications are blocked. Turn them on for Notebook in your system or browser settings."
+              ? "Notifications are blocked. Turn them on for Mage in your system or browser settings."
               : perm === "unsupported"
                 ? "This browser can't show notifications; reminders appear inside the app."
                 : "Allow notifications so reminders reach you even when you're in another app."}
@@ -364,7 +364,7 @@ function ReminderSettings() {
         <>
           {atLogin !== null && (
             <label className="setting-row">
-              <span>Open Notebook when you log in, so reminders arrive after a restart</span>
+              <span>Open Mage when you log in, so reminders arrive after a restart</span>
               <span className="switch">
                 <input
                   type="checkbox"
@@ -379,7 +379,7 @@ function ReminderSettings() {
             </label>
           )}
           <p className="muted small">
-            Closing the window keeps Notebook running in the background so reminders still arrive. Quit with ⌘Q to stop
+            Closing the window keeps Mage running in the background so reminders still arrive. Quit with ⌘Q to stop
             them.
           </p>
         </>

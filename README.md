@@ -1,4 +1,4 @@
-# Notebook
+# Mage
 
 A personal, Notion-style place for notes and organization: nested pages, a block editor,
 databases with table / board / calendar views, and your calendar alongside your tasks.
@@ -15,7 +15,7 @@ npm run dev     # then open http://localhost:5174
 
 The first time, it asks where to save your notes:
 
-- **A folder on this computer** (Chrome and Edge): a real folder, e.g. `Documents/Notebook`,
+- **A folder on this computer** (Chrome and Edge): a real folder, e.g. `Documents/Mage`,
   holding `notebook.json` and an `uploads/` folder of images. The browser can't erase it, and the
   desktop app can open the same folder.
 - **In this browser** (any browser): nothing to set up, but clearing browsing data erases it,
@@ -29,12 +29,12 @@ Settings has *Download backup*, *Restore from backup*, and *Move to a folder*.
 ```bash
 npm run desktop          # build and open the desktop app
 npm run desktop:dev      # same, but reloads as you edit code
-npm run package:mac      # make release/Notebook-<version>-<arch>.dmg (Apple Silicon + Intel)
+npm run package:mac      # make release/Mage-<version>-<arch>.dmg (Apple Silicon + Intel)
 npm run package:win      # make a Windows installer (best built on Windows)
-npm run install:mac      # rebuild and put Notebook.app in Applications (quit the app first)
+npm run install:mac      # rebuild and put Mage.app in Applications (quit the app first)
 ```
 
-The desktop app keeps notes in `~/Documents/Notebook` (Settings → *Change folder…*). Pick a
+The desktop app keeps notes in `~/Documents/Mage` (or `~/Documents/Notebook` if you used it before it was renamed) (Settings → *Change folder…*). Pick a
 folder inside iCloud Drive or Dropbox to have it copied to your other computers. In Chrome or Edge,
 the website can open the same folder.
 
@@ -100,10 +100,10 @@ it instead* on the welcome screen and choose the .zip.
 Each device keeps its own full copy and shares it as its own file (`notebook-<device>.json`) in a
 place you choose; every device merges the others' files. No server is involved.
 
-- **Website:** Settings → *Sync with Google Drive*. Makes a "Notebook sync" folder in your Drive.
+- **Website:** Settings → *Sync with Google Drive*. Makes a "Mage sync" folder in your Drive.
   The app can only see files it created (Google's `drive.file` permission).
 - **Desktop app:** pick a notebook folder that's already synced (iCloud Drive, Dropbox, or
-  Google Drive for desktop → *My Drive/Notebook sync* to share with the website), then Settings →
+  Google Drive for desktop → *My Drive/Mage sync* to share with the website), then Settings →
   *This folder is synced*.
 
 ## Publishing the website (GitHub Pages, free)
@@ -125,7 +125,7 @@ The privacy policy is at `public/privacy.html` (published as `/privacy.html`). P
    why: "shows the user's events next to their tasks" and "saves the user's notebook to their own
    Drive so their devices can sync".
 3. **Demo video** (unlisted YouTube link): show the sign-in screen with the permissions, then
-   events appearing on Home and a calendar view, then turning on Drive sync and the "Notebook sync" folder in Drive.
+   events appearing on Home and a calendar view, then turning on Drive sync and the "Mage sync" folder in Drive.
 4. **Audience** → *Publish app* → submit for verification. Until approved, up to 100 test users can use it.
 
 ## Google Calendar on the website

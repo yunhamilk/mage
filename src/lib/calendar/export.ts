@@ -40,7 +40,7 @@ export function icsFile(title: string, value: string, remindMinutes?: number): s
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Notebook//EN",
+    "PRODID:-//Mage//EN",
     "BEGIN:VEVENT",
     `UID:${crypto.randomUUID()}@notebook`,
     `DTSTAMP:${stamp}`,

@@ -1,12 +1,26 @@
-// The desktop app. It shows the same app as the website, but saves notes to a real folder
-// (Documents/Notebook unless you pick another) and can download private calendar links.
+// The Mage desktop app. It shows the same app as the website, but saves notes to a real folder
+// (Documents/Mage unless you pick another) and can download private calendar links.
 const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
 const fs = require("node:fs/promises");
+const { cpSync, existsSync } = require("node:fs");
 const path = require("node:path");
 
 // For testing: NOTEBOOK_PROFILE keeps app data elsewhere, NOTEBOOK_FOLDER picks the notebook
 // folder, NOTEBOOK_HIDDEN runs without showing a window.
 if (process.env.NOTEBOOK_PROFILE) app.setPath("userData", process.env.NOTEBOOK_PROFILE);
+else {
+  // The app used to be called "Notebook". Bring its saved settings along the first time (copied,
+  // so the old ones stay untouched).
+  const oldDir = path.join(app.getPath("appData"), "Notebook");
+  const newDir = app.getPath("userData");
+  if (existsSync(oldDir) && !existsSync(newDir)) {
+    try {
+      cpSync(oldDir, newDir, { recursive: true });
+    } catch {
+      /* starting fresh is fine */
+    }
+  }
+}
 
 const settingsFile = () => path.join(app.getPath("userData"), "settings.json");
 
@@ -21,7 +35,13 @@ async function readSettings() {
 async function notebookFolder() {
   if (process.env.NOTEBOOK_FOLDER) return process.env.NOTEBOOK_FOLDER;
   const s = await readSettings();
-  return s.folder || path.join(app.getPath("documents"), "Notebook");
+  if (s.folder) return s.folder;
+  // New: Documents/Mage. Anyone who already has notes in the old Documents/Notebook keeps using them.
+  const docs = app.getPath("documents");
+  const fresh = path.join(docs, "Mage");
+  const old = path.join(docs, "Notebook");
+  if (!existsSync(fresh) && existsSync(path.join(old, "notebook.json"))) return old;
+  return fresh;
 }
 
 /** Only files inside the notebook folder can be touched. */
@@ -123,7 +143,7 @@ function createWindow() {
     height: 840,
     minWidth: 420,
     minHeight: 400,
-    title: "Notebook",
+    title: "Mage",
     show: !process.env.NOTEBOOK_HIDDEN,
     backgroundColor: "#ffffff",
     webPreferences: {

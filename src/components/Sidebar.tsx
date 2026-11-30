@@ -134,8 +134,8 @@ export function Sidebar({ route, onSearch }: { route: Route; onSearch: () => voi
   return (
     <aside className="sidebar">
       <div className="side-brand">
-        <span className="brand-mark">N</span>
-        Notebook
+        <span className="brand-mark">M</span>
+        Mage
       </div>
       <button className="side-link" onClick={onSearch}>
         <Search size={16} /> Search <kbd>⌘K</kbd>

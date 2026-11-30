@@ -32,7 +32,7 @@ export function StartScreen({ state, onReady }: { state: StartState; onReady: ()
     return (
       <div className="start">
         <div className="start-card">
-          <div className="brand-mark big">N</div>
+          <div className="brand-mark big">M</div>
           <h1>Open your notebook</h1>
           <p>
             Your notes are in the folder <strong>{state.folder}</strong>. For your privacy, the browser asks
@@ -58,8 +58,8 @@ export function StartScreen({ state, onReady }: { state: StartState; onReady: ()
   return (
     <div className="start">
       <div className="start-card">
-        <div className="brand-mark big">N</div>
-        <h1>{backup ? "Restore your backup" : "Welcome to Notebook"}</h1>
+        <div className="brand-mark big">M</div>
+        <h1>{backup ? "Restore your backup" : "Welcome to Mage"}</h1>
         <p>
           {backup ? (
             <>
@@ -78,7 +78,7 @@ export function StartScreen({ state, onReady }: { state: StartState; onReady: ()
                   A folder on this computer <span className="badge">Recommended</span>
                 </span>
                 <span className="choice-desc">
-                  Pick or make a folder, like Documents/Notebook. Browser clean-ups can't touch it, and the desktop
+                  Pick or make a folder, like Documents/Mage. Browser clean-ups can't touch it, and the desktop
                   app can open the same folder.
                 </span>
               </span>

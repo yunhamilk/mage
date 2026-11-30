@@ -1,4 +1,7 @@
-# Notebook
+# Mage
+
+(The project folder and internal names still say "notebook": notebook.json, localStorage keys, the
+IndexedDB name, NOTEBOOK_* test env vars. Keep them; renaming would lose people's saved data.)
 
 A personal Notion alternative: nested pages, BlockNote editor, databases (table/board/calendar),
 calendar overlay, Notion import. Local-first: no server; each user's notes stay on their device.
