@@ -74,7 +74,17 @@ it instead* on the welcome screen and choose the .zip.
 - **Version history**: ••• → *Version history* (last 50 versions per page, kept on your computer)
 - **Lock**: ••• → *Lock page* stops accidental edits (databases: columns and views)
 - **Colors**: Settings → *Colors* for the accent color and your own tag colors (with ready-made palettes)
-- **Trash** with restore, light/dark mode, `⌘\` toggles the sidebar
+- **Databases inside pages**: `/database`, `/to-do list database`, `/linked database`
+- **Task blocks**: `/task` in any page makes a task that's also a row in a database you choose
+- **Formulas**: e.g. `dateAdd(prop("Due"), -3, "days")`; results work in calendars, filters, sorts
+- **Automations** (database toolbar): when a row is added / a column changes / a date or formula
+  date arrives → set columns and/or notify you
+- **Reminders** on any date, as system notifications; *Add to a calendar* (Google Calendar can email you)
+- **Gallery view**, with card size, waterfall layout, groups, and hover-only details
+- **Tables**: row numbers, wrap text with bullet points, drag column edges to resize
+- **All pages**: everything you've saved, newest first
+- **Export**: a view as CSV / web page / PDF, a page as PDF / Markdown, or everything (Settings)
+- **Trash** with restore, light/dark mode, page font, full width, `⌘\` toggles the sidebar
 
 ## Google Calendar on the website
 
