@@ -3,6 +3,8 @@ import { notebook, moveTo } from "../engine/workspace.ts";
 import { canUseFolders } from "../engine/folderStorage.ts";
 import { daysSinceBackup, downloadBackup, restoreBackup } from "../engine/backup.ts";
 import { desktopBridge } from "../engine/desktopStorage.ts";
+import { setSyncMode, syncNow, useSync } from "../components/syncRunner.ts";
+import { forgetDriveFolder } from "../engine/syncTargets.ts";
 import {
   connectGoogle,
   disconnectGoogle,
@@ -31,6 +33,8 @@ export function Settings() {
       <h1>Settings</h1>
 
       <StorageSettings />
+
+      <SyncSettings />
 
       <section className="settings-section">
         <h2>Appearance</h2>
@@ -91,7 +95,133 @@ export function Settings() {
       <ColorSettings />
 
       <CalendarSettings />
+
+      <p className="muted small settings-foot">
+        <a className="link" href="privacy.html" target="_blank" rel="noreferrer">
+          Privacy policy
+        </a>
+      </p>
     </div>
+  );
+}
+
+// ---------- Sync between devices ----------
+
+function SyncSettings() {
+  const sync = useSync();
+  const nb = notebook();
+  const [error, setError] = useState<string | null>(null);
+  const kind = nb.storage.kind;
+  const offline = nb.getSetting<boolean>("privacy.offline") === true;
+  const when = sync.last ? new Date(sync.last).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : null;
+
+  return (
+    <section className="settings-section">
+      <h2>Sync between devices</h2>
+      <p>
+        Optional. Each device keeps its own full copy and shares it through a place you choose, so nothing
+        depends on a server, and nothing costs anything. Changes made on two devices at once are merged; a page
+        edited on both keeps both versions.
+      </p>
+      {offline && <p className="notice warn">Offline mode is on, so sync is paused.</p>}
+      {sync.mode && (
+        <p className={`notice ${sync.status === "error" || sync.status === "needs-sign-in" ? "error" : "ok"}`}>
+          {sync.status === "syncing"
+            ? "Syncing…"
+            : sync.status === "needs-sign-in"
+              ? "Google Drive needs one click to reconnect (Google asks every hour while the page is open)."
+              : sync.status === "error"
+                ? `Couldn't sync: ${sync.message}`
+                : `Syncing ${sync.mode === "drive" ? "with Google Drive" : "through this folder"}${when ? `. Last synced at ${when}` : ""}${sync.devices ? `, with ${sync.devices} other device${sync.devices === 1 ? "" : "s"}` : ""}.`}
+          {sync.message && sync.status === "ok" ? ` ${sync.message}` : ""}
+        </p>
+      )}
+      <div className="button-row">
+        {!sync.mode && googleConfigured() && !desktopBridge() && (
+          <button
+            className="btn primary"
+            disabled={offline}
+            onClick={async () => {
+              setError(null);
+              try {
+                await connectGoogle("drive");
+                setSyncMode("drive");
+              } catch (e) {
+                setError(e instanceof Error ? e.message : String(e));
+              }
+            }}
+          >
+            Sync with Google Drive
+          </button>
+        )}
+        {!sync.mode && (kind === "folder" || kind === "desktop") && (
+          <button className="btn" disabled={offline} onClick={() => setSyncMode("folder")}>
+            This folder is synced (iCloud, Dropbox, Google Drive…)
+          </button>
+        )}
+        {sync.status === "needs-sign-in" && (
+          <button
+            className="btn primary"
+            onClick={async () => {
+              try {
+                await connectGoogle("drive");
+                await syncNow();
+              } catch (e) {
+                setError(e instanceof Error ? e.message : String(e));
+              }
+            }}
+          >
+            Reconnect Google Drive
+          </button>
+        )}
+        {sync.mode && (
+          <>
+            <button className="btn" onClick={() => void syncNow()} disabled={sync.status === "syncing"}>
+              Sync now
+            </button>
+            <button
+              className="btn ghost"
+              onClick={() => {
+                if (sync.mode === "drive") {
+                  disconnectGoogle("drive");
+                  forgetDriveFolder();
+                }
+                setSyncMode(null);
+              }}
+            >
+              Turn off sync
+            </button>
+          </>
+        )}
+      </div>
+      {error && <p className="notice error">{error}</p>}
+      <details className="howto">
+        <summary>How do I sync the desktop app with the website or my phone?</summary>
+        <ol className="steps">
+          <li>
+            On the website (on your phone or another computer), choose <em>Sync with Google Drive</em>. It makes a
+            folder called <em>Notebook sync</em> in your Google Drive.
+          </li>
+          <li>
+            On your Mac, install{" "}
+            <a className="link" href="https://www.google.com/drive/download/" target="_blank" rel="noreferrer">
+              Google Drive for desktop
+            </a>
+            . In the Notebook app, Settings → <em>Change folder…</em> and pick <em>Google Drive → My Drive → Notebook sync</em>.
+          </li>
+          <li>
+            Then click <em>This folder is synced</em> here. Both now share the same notes.
+          </li>
+        </ol>
+        <p className="muted small">
+          Your Google account's own 2-step verification protects synced notes. The app can only see the files it made in
+          that folder, never the rest of your Drive.
+        </p>
+      </details>
+      {!googleConfigured() && !desktopBridge() && kind === "browser" && (
+        <p className="muted small">Google Drive sync isn't set up in this copy of the website.</p>
+      )}
+    </section>
   );
 }
 

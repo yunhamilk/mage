@@ -15,6 +15,7 @@ import { BackupReminder } from "./components/BackupReminder.tsx";
 import { start, type StartState } from "./engine/workspace.ts";
 import { Toasts } from "./components/Toasts.tsx";
 import { startScheduler } from "./components/scheduler.ts";
+import { startSync } from "./components/syncRunner.ts";
 
 /** Opens the notebook first (or asks where to keep it), then shows the app. */
 export function App() {
@@ -49,6 +50,7 @@ function Workspace() {
   useEffect(() => {
     load();
     startScheduler();
+    startSync();
   }, [load]);
 
   useEffect(() => {

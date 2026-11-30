@@ -84,7 +84,49 @@ it instead* on the welcome screen and choose the .zip.
 - **Tables**: row numbers, wrap text with bullet points, drag column edges to resize
 - **All pages**: everything you've saved, newest first
 - **Export**: a view as CSV / web page / PDF, a page as PDF / Markdown, or everything (Settings)
+- **Relations & rollups**: link rows across databases (two-way), roll up linked values (sum,
+  average, earliest date, % done…), including rollups of rollups; boards grouped by a relation;
+  sub-items as an indented tree; automations that add or change rows in other databases
+- **Views**: table, board, calendar (month / week), gallery, **timeline** (Gantt with zoom and
+  "blocked by" arrows), **chart** (bar, line, donut, number); **color rules** on every view
+- **Time tracking** column (start/stop clock), **simple tables** (rows without pages)
+- **Synced filters**: "this page" (a database inside a page shows only rows linked to it) and
+  shared values that update every view at once
+- **Duplicate** without "copy of", **offline mode** (never connects to the internet)
 - **Trash** with restore, light/dark mode, page font, full width, `⌘\` toggles the sidebar
+
+## Sync between devices (optional, free)
+
+Each device keeps its own full copy and shares it as its own file (`notebook-<device>.json`) in a
+place you choose; every device merges the others' files. No server is involved.
+
+- **Website:** Settings → *Sync with Google Drive*. Makes a "Notebook sync" folder in your Drive.
+  The app can only see files it created (Google's `drive.file` permission).
+- **Desktop app:** pick a notebook folder that's already synced (iCloud Drive, Dropbox, or
+  Google Drive for desktop → *My Drive/Notebook sync* to share with the website), then Settings →
+  *This folder is synced*.
+
+## Publishing the website (GitHub Pages, free)
+
+1. Make a GitHub repository and push this folder to it (`main` branch).
+2. Repo → Settings → Pages → Source: **GitHub Actions**. `.github/workflows/deploy.yml` builds,
+   tests and publishes on every push to `main`.
+3. Optional: Repo → Settings → Secrets and variables → Actions → **Variables** →
+   `VITE_GOOGLE_CLIENT_ID` = your Google OAuth client ID. Add the site's address (for example
+   `https://<you>.github.io`) under *Authorized JavaScript origins* in Google Cloud.
+
+The privacy policy is at `public/privacy.html` (published as `/privacy.html`). Put your contact email in it.
+
+### Google verification checklist (to let anyone sign in)
+
+1. Google Auth Platform → **Branding**: app name, logo, support email, **homepage** (your site),
+   **privacy policy** (`…/privacy.html`), and **authorized domain** (verify it in Google Search Console).
+2. **Data access**: `calendar.readonly` (sensitive) and `drive.file` (non-sensitive). For each, say
+   why: "shows the user's events next to their tasks" and "saves the user's notebook to their own
+   Drive so their devices can sync".
+3. **Demo video** (unlisted YouTube link): show the sign-in screen with the permissions, then
+   events appearing on Home and a calendar view, then turning on Drive sync and the "Notebook sync" folder in Drive.
+4. **Audience** → *Publish app* → submit for verification. Until approved, up to 100 test users can use it.
 
 ## Google Calendar on the website
 

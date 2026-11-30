@@ -7,8 +7,15 @@ import type { CalendarEvent } from "./types.ts";
 import { notebook } from "../../engine/workspace.ts";
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
-const SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
+// Two separate sign-ins: reading your calendar, and (for sync) the files this app makes in your Drive.
+export type GooglePurpose = "calendar" | "drive";
+const SCOPES: Record<GooglePurpose, string> = {
+  calendar: "https://www.googleapis.com/auth/calendar.readonly",
+  // drive.file: only files this app created. It can't see anything else in your Drive.
+  drive: "https://www.googleapis.com/auth/drive.file",
+};
 const TOKEN_KEY = "notebook.google.token";
+const keyFor = (p: GooglePurpose) => (p === "calendar" ? TOKEN_KEY : `${TOKEN_KEY}.${p}`);
 
 interface Token {
   access: string;
@@ -45,26 +52,26 @@ const offline = () => {
   }
 };
 
-function readToken(): Token | null {
+function readToken(purpose: GooglePurpose = "calendar"): Token | null {
   try {
-    const t = JSON.parse(localStorage.getItem(TOKEN_KEY) ?? "null") as Token | null;
+    const t = JSON.parse(localStorage.getItem(keyFor(purpose)) ?? "null") as Token | null;
     return t?.access ? t : null;
   } catch {
     return null;
   }
 }
-function writeToken(t: Token | null) {
+function writeToken(t: Token | null, purpose: GooglePurpose = "calendar") {
   try {
-    if (t) localStorage.setItem(TOKEN_KEY, JSON.stringify(t));
-    else localStorage.removeItem(TOKEN_KEY);
+    if (t) localStorage.setItem(keyFor(purpose), JSON.stringify(t));
+    else localStorage.removeItem(keyFor(purpose));
   } catch {
     /* ignore */
   }
 }
 
 /** "connected", "expired" (was connected; needs one click), or "disconnected". */
-export function googleState(): "connected" | "expired" | "disconnected" {
-  const t = readToken();
+export function googleState(purpose: GooglePurpose = "calendar"): "connected" | "expired" | "disconnected" {
+  const t = readToken(purpose);
   if (!t) return "disconnected";
   return t.expires > Date.now() ? "connected" : "expired";
 }
@@ -86,18 +93,18 @@ function loadGis(): Promise<void> {
 }
 
 /** Opens Google's sign-in window. Call from a click. */
-export async function connectGoogle(): Promise<void> {
+export async function connectGoogle(purpose: GooglePurpose = "calendar"): Promise<void> {
   if (offline()) throw new Error("Offline mode is on (Settings), so the app won't connect to Google.");
-  if (!CLIENT_ID) throw new Error("Google Calendar isn't set up in this copy of the app.");
+  if (!CLIENT_ID) throw new Error("Google sign-in isn't set up in this copy of the app.");
   await loadGis();
-  const again = readToken() !== null;
+  const again = readToken(purpose) !== null;
   await new Promise<void>((resolve, reject) => {
     const client = window.google!.accounts.oauth2.initTokenClient({
       client_id: CLIENT_ID,
-      scope: SCOPE,
+      scope: SCOPES[purpose],
       callback: (r) => {
         if (r.error || !r.access_token) return reject(new Error(r.error ?? "Sign-in was cancelled"));
-        writeToken({ access: r.access_token, expires: Date.now() + (r.expires_in ?? 3600) * 1000 - 60_000 });
+        writeToken({ access: r.access_token, expires: Date.now() + (r.expires_in ?? 3600) * 1000 - 60_000 }, purpose);
         resolve();
       },
       error_callback: (e) => reject(new Error(e.type === "popup_closed" ? "Sign-in was cancelled" : e.type)),
@@ -107,10 +114,21 @@ export async function connectGoogle(): Promise<void> {
   });
 }
 
-export async function disconnectGoogle() {
-  const t = readToken();
-  writeToken(null);
+export async function disconnectGoogle(purpose: GooglePurpose = "calendar") {
+  const t = readToken(purpose);
+  writeToken(null, purpose);
   if (t && window.google) window.google.accounts.oauth2.revoke(t.access);
+}
+
+/** A still-valid sign-in pass for Google, or null (then one click on "Reconnect" is needed). */
+export function googleAccessToken(purpose: GooglePurpose): string | null {
+  const t = readToken(purpose);
+  return t && t.expires > Date.now() ? t.access : null;
+}
+
+export function markGoogleExpired(purpose: GooglePurpose) {
+  const t = readToken(purpose);
+  if (t) writeToken({ ...t, expires: 0 }, purpose);
 }
 
 async function gapi<T>(path: string): Promise<T> {

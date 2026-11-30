@@ -6,6 +6,7 @@ import {
   FilePlus,
   FileText,
   House,
+  RefreshCw,
   Library,
   Network,
   Plus,
@@ -21,6 +22,7 @@ import { TEMPLATES } from "../lib/templates.ts";
 import type { PageMeta } from "../lib/types.ts";
 import { MenuItem, Popover, usePopover } from "./Popover.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
+import { useSync } from "./syncRunner.ts";
 
 // Which pages are expanded in the sidebar (remembered in this browser).
 const OPEN_KEY = "notebook.sidebar.open";
@@ -195,6 +197,7 @@ export function Sidebar({ route, onSearch }: { route: Route; onSearch: () => voi
       </div>
 
       <div className="side-bottom">
+        <SyncStatus />
         <a className={`side-link ${route.name === "trash" ? "active" : ""}`} href="#/trash">
           <Trash2 size={16} /> Trash
         </a>
@@ -390,5 +393,26 @@ function TreeItem({
         </>
       )}
     </>
+  );
+}
+
+/** "Synced 3 min ago" at the bottom of the sidebar, when sync is on. */
+function SyncStatus() {
+  const sync = useSync();
+  if (!sync.mode) return null;
+  const label =
+    sync.status === "syncing"
+      ? "Syncing…"
+      : sync.status === "needs-sign-in"
+        ? "Sync paused: reconnect"
+        : sync.status === "error"
+          ? "Sync problem"
+          : sync.last
+            ? `Synced ${new Date(sync.last).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`
+            : "Sync on";
+  return (
+    <a className={`side-link sync-status ${sync.status}`} href="#/settings" title={sync.message ?? undefined}>
+      <RefreshCw size={14} className={sync.status === "syncing" ? "spin" : ""} /> {label}
+    </a>
   );
 }

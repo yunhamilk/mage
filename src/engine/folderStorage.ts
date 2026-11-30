@@ -61,6 +61,11 @@ function folderStorage(dir: DirHandle): Storage {
       const { folder, file } = await sub(name);
       await write(folder, file, data);
     },
+    async listRoot() {
+      const out: string[] = [];
+      for await (const [name, handle] of dir.entries()) if (handle.kind === "file") out.push(name);
+      return out;
+    },
     async listFiles() {
       const out: string[] = [];
       for await (const key of (await uploads()).keys()) out.push(`uploads/${key}`);

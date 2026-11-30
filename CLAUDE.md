@@ -6,10 +6,11 @@ calendar overlay, Notion import. Local-first: no server; each user's notes stay 
 ## Plan (agreed 2026-11-29)
 1. ✅ Local-first engine shared by website and desktop app (`src/engine/`)
 2. ✅ Desktop app (Electron) + private calendar links (.ics)
-3. Website on GitHub Pages: folder storage in Chrome/Edge, browser storage elsewhere with backup
-   warnings, Google sign-in for calendar
-4. Optional sync through the user's own Google Drive (drive.file scope; one file per device)
-5. Privacy policy page + Google verification checklist (owner will record the demo video)
+3. ✅ Website: folder storage in Chrome/Edge, browser storage elsewhere; GitHub Pages workflow ready
+   (owner still needs to create the repo and enable Pages)
+4. ✅ Sync: `src/engine/sync.ts` (one `notebook-<device>.json` per device, merge the rest) through Google
+   Drive (`syncTargets.ts`, drive.file) or a synced folder; untested against real Google (needs a client ID)
+5. ✅ `public/privacy.html` draft (owner: add contact email) + verification checklist in README
 
 ## Tech
 - Vite + React 19 + TypeScript, zustand, BlockNote (Mantine), lucide-react, fflate (zip)
@@ -36,6 +37,12 @@ calendar overlay, Notion import. Local-first: no server; each user's notes stay 
 - Repeating tasks: row prop `<datePropId>:repeat`; `store.update` makes the next row when a row becomes done.
 - Version history: `history/<pageId>.json` in storage (device-only, not synced).
 - Custom colors: OptionColor can be "#rrggbb"; palette + accent are notebook settings (`palette.custom`, `theme.accent`).
+
+- Calculated values: `src/lib/compute.ts` (Computer) works out formulas, relations and rollups across
+  databases with a loop guard. Use it (not applyFormulas) anywhere that needs computed values.
+- Relations: values are arrays of row ids; two-way pairs point at each other with `relation.reverseId`;
+  `store.update` keeps both sides in step (`syncRelations`).
+- Filters can contain `@page` (the page an inline database is shown in) and `$var:<id>` (shared values).
 
 ## Desktop app
 - `electron/main.cjs` + `preload.cjs` expose `window.notebookDesktop` (file ops limited to the notebook

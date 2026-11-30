@@ -42,6 +42,9 @@ export function desktopStorage(bridge: DesktopBridge): Storage {
     async writeFile(name, data) {
       await bridge.writeBytes(name, new Uint8Array(await data.arrayBuffer()));
     },
+    async listRoot() {
+      return bridge.list("");
+    },
     async listFiles() {
       return (await bridge.list("uploads")).map((n) => `uploads/${n}`);
     },

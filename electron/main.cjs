@@ -82,7 +82,9 @@ ipcMain.handle("nb:writeBytes", async (_e, name, bytes) => writeSafely(await ins
 
 ipcMain.handle("nb:list", async (_e, dir) => {
   try {
-    return (await fs.readdir(await inside(dir))).filter((n) => !n.startsWith("."));
+    // Files only (not folders), skipping hidden ones like .DS_Store.
+    const entries = await fs.readdir(await inside(dir), { withFileTypes: true });
+    return entries.filter((e) => e.isFile() && !e.name.startsWith(".")).map((e) => e.name);
   } catch (e) {
     if (missing(e)) return [];
     throw e;

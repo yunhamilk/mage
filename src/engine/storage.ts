@@ -16,6 +16,8 @@ export interface Storage {
   readFile(name: string): Promise<Blob | null>;
   writeFile(name: string, data: Blob): Promise<void>;
   listFiles(): Promise<string[]>;
+  /** Files directly in the notebook folder (for syncing through a synced folder). Folders only. */
+  listRoot?(): Promise<string[]>;
   /** Small per-device values that never sync (device id, last backup time…). */
   local: {
     get(key: string): string | null;
