@@ -114,7 +114,8 @@ place you choose; every device merges the others' files. No server is involved.
    - Build command: `npm run build`
    - Build output directory: `dist`
    - Environment variable: `VITE_GOOGLE_CLIENT_ID` = your Google OAuth client ID (optional)
-3. **Save and Deploy.** The site appears at `https://<project>.pages.dev`, and every push to `main`
+3. **Save and Deploy.** The site appears at `https://<project>.pages.dev` (this one is
+   **https://mage-rdz.pages.dev**), and every push to `main`
    publishes again. Add that address under *Authorized JavaScript origins* in Google Cloud.
 
 `.node-version` tells Cloudflare which Node to build with. `.github/workflows/check.yml` runs the
@@ -123,9 +124,9 @@ tests on GitHub for every push. The privacy policy is at `public/privacy.html` (
 ### Google verification checklist (to let anyone sign in)
 
 1. Google Auth Platform → **Branding**: app name, logo, support email, **homepage**
-   (`https://<project>.pages.dev`), **privacy policy** (`https://<project>.pages.dev/privacy.html`), and
-   **authorized domain** `<project>.pages.dev` (verify it in Google Search Console with the HTML-file method:
-   put the file in `public/` and push).
+   (`https://mage-rdz.pages.dev`), **privacy policy** (`https://mage-rdz.pages.dev/privacy`; Cloudflare
+   drops the `.html`), and **authorized domain** `mage-rdz.pages.dev` (verify it in Google Search Console
+   with the HTML-file method: put the file in `public/` and push).
 2. **Data access**: `calendar.readonly` (sensitive) and `drive.file` (non-sensitive). For each, say
    why: "shows the user's events next to their tasks" and "saves the user's notebook to their own
    Drive so their devices can sync".
