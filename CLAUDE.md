@@ -1,22 +1,32 @@
 # Notebook
 
 A personal Notion alternative: nested pages, BlockNote editor, databases (table/board/calendar),
-Google Calendar overlay. Single user for now, built to scale later.
+calendar overlay, Notion import. Local-first: no server; each user's notes stay on their device.
+
+## Plan (agreed 2026-11-29)
+1. ✅ Local-first engine shared by website and desktop app (`src/engine/`)
+2. Desktop app (Electron) + private calendar links (.ics)
+3. Website on GitHub Pages: folder storage in Chrome/Edge, browser storage elsewhere with backup
+   warnings, Google sign-in for calendar
+4. Optional sync through the user's own Google Drive (drive.file scope; one file per device)
+5. Privacy policy page + Google verification checklist (owner will record the demo video)
 
 ## Tech
-- Vite + React 19 + TypeScript, zustand for state, BlockNote (Mantine) editor, lucide-react icons
-- Server: Node 26 runs `.ts` directly (type stripping, so only erasable TS syntax: no enums or
-  parameter properties; imports use `.ts` extensions). Express 5 + built-in `node:sqlite`.
-- `npm run dev` → web on http://localhost:5174, API on :3001 (Vite proxies /api, changeOrigin off
-  so Google's redirect URI stays on 5174). `npm test` runs Vitest.
+- Vite + React 19 + TypeScript, zustand, BlockNote (Mantine), lucide-react, fflate (zip)
+- `npm run dev` → http://localhost:5174. `npm test` runs Vitest.
+- Scripts run with Node 26 type stripping: erasable TS only (no enums or parameter properties),
+  imports use `.ts` extensions.
 
-## Layout
-- `server/db.ts` is the only place that touches SQLite. Schema changes = append to `MIGRATIONS`.
-- `src/lib/` is pure, tested logic (no React). Keep filter/sort/date/schema math there with tests.
-- Pages and database rows are the same table: a row is a page whose parent is a `database` page.
-  Row values live in `props` keyed by property id; the database's `schema` holds properties + views.
-- Google secrets stay server-side (settings table); never return them from an API route.
+## How data works
+- `src/engine/notebook.ts`: every page is a set of fields; each field keeps the timestamp
+  (hybrid logical clock, `clock.ts`) of its last change. Merge = newest per field. "Delete forever"
+  leaves a tombstone. Page bodies edited on two devices → the losing device keeps a
+  "(conflicted copy)" page. Don't break `merge()` symmetry; tests in `notebook.test.ts`.
+- Storage (`storage.ts`) is notebook.json + uploads/<name>. Same layout for browser (IndexedDB),
+  folder (File System Access), desktop (Electron preload bridge), and backup zips.
+- Images in pages are stored as `notebook://uploads/<name>` and resolved by `resolveFileUrl`.
+- A row is a page whose parent is a `database` page; row values are fields `p:<propertyId>`.
 
 ## Conventions
 - The owner is new to coding: explain changes plainly and commit after each working feature.
-- User data lives in `data/` (gitignored). Never delete it without asking.
+- Never delete user notebook data (data/, ~/Documents/Notebook, IndexedDB) without asking.
