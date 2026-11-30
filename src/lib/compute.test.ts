@@ -89,3 +89,41 @@ describe("relations and rollups", () => {
     expect(c.row("t1")!.props["t-loop"]).toBe(0);
   });
 });
+
+describe("formulas that read linked pages", () => {
+  // Add a formula column to a database in the test notebook and work it out for one row.
+  const withFormula = (db: "T" | "P", formula: string, rowId: string) => {
+    const pages = setup();
+    pages[db] = {
+      ...pages[db],
+      schema: { ...pages[db].schema!, properties: [...pages[db].schema!.properties, { id: "f", name: "F", type: "formula", formula }] },
+    };
+    const c = new Computer(pages);
+    return { value: c.row(rowId)!.props.f, errors: c.errors };
+  };
+
+  it("maps a column of every linked page", () => {
+    expect(withFormula("T", 'prop("Subtasks").map(current.prop("Hours")).sum()', "t1").value).toBe(5);
+    expect(withFormula("T", 'sum(map(prop("Subtasks"), current.prop("Hours")))', "t1").value).toBe(5);
+    expect(withFormula("T", 'prop("Subtasks").prop("Hours").sum()', "t1").value).toBe(5);
+  });
+  it("filters linked pages (something a rollup can't do)", () => {
+    expect(withFormula("T", 'prop("Subtasks").filter(current.prop("Done")).map(current.prop("Hours")).sum()', "t1").value).toBe(2);
+    expect(withFormula("P", 'prop("Tasks").filter(current.prop("Hours") > 4).map(current.prop("Name")).join(", ")', "p1").value).toBe("Essay, Slides");
+  });
+  it("reads a linked page's dates, formulas and rollups", () => {
+    expect(withFormula("P", 'prop("Tasks").map(current.prop("Due")).sort().first()', "p1").value).toBe("2026-12-03");
+    expect(withFormula("P", 'prop("Tasks").first().prop("Label")', "p1").value).toBe("Essay (5h)");
+    // two steps away: project → tasks → subtasks
+    expect(withFormula("P", 'prop("Tasks").map(current.prop("Subtasks").length()).sum()', "p1").value).toBe(3);
+  });
+  it("linked pages still work as names", () => {
+    expect(withFormula("P", 'contains(prop("Tasks"), "Slides")', "p1").value).toBe(true);
+    expect(withFormula("P", 'prop("Tasks").length()', "p1").value).toBe(2);
+    expect(withFormula("P", 'format(prop("Tasks"))', "p1").value).toBe("Essay, Slides");
+  });
+  it("explains mistakes", () => {
+    expect(withFormula("T", 'current.prop("Hours")', "t1").errors.get("f")).toMatch(/only works inside/);
+    expect(withFormula("T", 'prop("Subtasks").map(current.prop("Nope"))', "t1").errors.get("f")).toMatch(/no column called "Nope"/);
+  });
+});

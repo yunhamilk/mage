@@ -1,8 +1,9 @@
 // Cells for relations (links to rows in another database), rollups and time tracking.
+import { isTemplateRow } from "../lib/rowTemplates.ts";
 import { useEffect, useState } from "react";
 import { Check, Pause, Play, Plus, X } from "lucide-react";
 import type { Property, PropertyValue } from "../lib/types.ts";
-import { displayTitle, useStore } from "../store.ts";
+import { displayTitle, runButton, useStore } from "../store.ts";
 import { pageHref } from "../lib/router.ts";
 import { Popover, usePopover } from "./Popover.tsx";
 import { PageIcon } from "./PageIcon.tsx";
@@ -73,7 +74,7 @@ function RelationPicker({
   const [q, setQ] = useState("");
   const db = pages[databaseId];
   const rows = Object.values(pages)
-    .filter((p) => p.parentId === databaseId && !p.trashedAt)
+    .filter((p) => p.parentId === databaseId && !p.trashedAt && !isTemplateRow(p))
     .filter((p) => displayTitle(p).toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => Number(selected.includes(b.id)) - Number(selected.includes(a.id)) || b.updatedAt.localeCompare(a.updatedAt))
     .slice(0, 50);
@@ -203,6 +204,11 @@ export function TimerValue({
       <span className="timer-text">{shown || running ? formatDuration(shown) : variant === "panel" ? "0m" : ""}</span>
     </span>
   );
+}
+
+/** What a button cell needs: run its steps on this row. */
+export function buttonProps(rowId: string, p: Property) {
+  return { onButton: () => runButton(rowId, p) };
 }
 
 /** The extra bits a time tracking cell needs: when its clock started, and how to save it. */

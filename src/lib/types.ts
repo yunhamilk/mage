@@ -12,7 +12,9 @@ export type PropertyType =
   | "formula"
   | "relation"
   | "rollup"
-  | "timer";
+  | "timer"
+  | "files"
+  | "button";
 
 /** One of the built-in color names, or your own color as "#rrggbb". */
 export type OptionColor =
@@ -49,6 +51,8 @@ export interface Property {
   relation?: { databaseId: string; reverseId?: string };
   /** Rollup columns: look through a relation at a column of the linked rows and sum it up. */
   rollup?: { relationId: string; propertyId: string; fn: RollupFn };
+  /** Button columns: what the button says, and what it does to its row when clicked. */
+  button?: { label: string; actions: AutomationAction[] };
 }
 
 export type RollupFn =
@@ -56,19 +60,23 @@ export type RollupFn =
   | "count"
   | "count_values"
   | "count_unique"
+  | "count_empty"
   | "sum"
   | "average"
   | "median"
   | "min"
   | "max"
   | "range"
+  | "variance"
+  | "stdev"
   | "earliest"
   | "latest"
   | "date_range"
   | "checked"
   | "unchecked"
   | "percent_checked"
-  | "percent_empty";
+  | "percent_empty"
+  | "percent_not_empty";
 
 export type FilterOp =
   | "is"
@@ -117,6 +125,7 @@ export interface View {
   wrap?: boolean; // cells show all their text, several lines and bullet points
   widths?: Record<string, number>; // column widths in pixels (by property id, or "title")
   subItems?: string; // a relation to this same database ("Parent item"): show rows as an indented tree
+  calculations?: Record<string, RollupFn>; // a summary under each column (by property id, or "title")
   // timeline
   endProperty?: string; // the bar runs from dateProperty to this date
   zoom?: "day" | "week" | "month" | "quarter";
@@ -162,8 +171,13 @@ export type AutomationAction =
   | { type: "set"; propId: string; value: PropertyValue }
   | { type: "setFormula"; propId: string; formula: string }
   | { type: "notify"; message: string }
-  /** Make a row in another database (named from a template like "Review {Name}"), linked back through a relation here. */
-  | { type: "createRow"; databaseId: string; title: string; linkVia?: string }
+  /**
+   * Make a row in a database (named like "Review {Name}"), optionally from one of its templates,
+   * linked back through a relation here, and opened.
+   */
+  | { type: "createRow"; databaseId: string; title: string; linkVia?: string; templateId?: string; open?: boolean }
+  /** Start, stop, or start/stop a time tracking column's clock. */
+  | { type: "timer"; propId: string; mode: "toggle" | "start" | "stop" }
   /** Change a column in every row linked through a relation (e.g. mark a project's tasks Done). */
   | { type: "updateRelated"; relationId: string; propId: string; formula: string };
 
@@ -177,6 +191,8 @@ export interface DatabaseSchema {
   automations?: Automation[];
   /** Rows are just their values (no page to open), for simple trackers and apps. */
   simpleRows?: boolean;
+  /** The template "New" uses (a template row's id); none = a blank row. */
+  defaultTemplate?: string;
 }
 
 /** A date property value: "2026-12-01" or "2026-12-01T14:30". */

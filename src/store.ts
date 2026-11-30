@@ -11,7 +11,8 @@ import { run } from "./lib/formula.ts";
 import { Computer } from "./lib/compute.ts";
 import { nextColor } from "./lib/schemaOps.ts";
 import { notify } from "./lib/notify.ts";
-import type { Automation } from "./lib/types.ts";
+import type { Automation, Property } from "./lib/types.ts";
+import { fromTemplate, isTemplateRow } from "./lib/rowTemplates.ts";
 
 interface State {
   pages: Record<string, PageMeta>;
@@ -65,7 +66,7 @@ export const useStore = create<State>((set) => ({
     set((s) => ({ pages: { ...s.pages, [id]: page } }));
     // A repeating task that was just finished makes its next one.
     const schema = page.parentId ? nb.getPage(page.parentId)?.schema : null;
-    if (patch.props && before && schema && !isDone(before, schema) && isDone(page, schema)) {
+    if (patch.props && before && schema && !isTemplateRow(page) && !isDone(before, schema) && isDone(page, schema)) {
       const next = nextOccurrence(page, schema);
       if (next) {
         const made = nb.createPage({ ...next, content: nb.getContent(id) ?? [] });
@@ -133,15 +134,17 @@ export function runAutomation(a: Automation, rowId: string) {
   const schema = calc.schema(db.id);
   const row = calc.row(rowId) ?? raw;
   const { props, messages, creates, related } = runActions(a, row, schema, (propId, name) => optionFor(db.id, propId, name));
+  const opens: string[] = [];
   automationDepth++;
   try {
     let current = { ...raw.props, ...props };
     if (Object.keys(props).length) useStore.getState().update(rowId, { props: current });
-    // New rows in other databases, linked back to this one.
+    // New rows (in this or another database), maybe from a template, linked back to this one.
     for (const c of creates) {
       const target = nb.getPage(c.databaseId);
       if (!target?.schema) continue;
-      const made = useStore.getState().create({ parentId: target.id, title: c.title, props: defaultStatus(target.schema) });
+      const made = createFromTemplate(target.id, c.templateId, defaultStatus(target.schema), c.title);
+      if (c.open) opens.push(made.id);
       if (c.linkVia) {
         const ids = Array.isArray(current[c.linkVia]) ? (current[c.linkVia] as string[]) : [];
         current = { ...current, [c.linkVia]: [...ids, made.id] };
@@ -172,6 +175,36 @@ export function runAutomation(a: Automation, rowId: string) {
     automationDepth--;
   }
   for (const m of messages) notify({ title: m, body: db.title ? `From ${db.title}` : undefined, pageId: rowId });
+  if (opens.length) window.location.hash = `/p/${opens[opens.length - 1]}`;
+}
+
+/**
+ * Makes a row in a database, starting from a template (its properties, icon and page content) when
+ * one is given or the database has a default. `templateId: null` means a blank row.
+ */
+export function createFromTemplate(
+  dbId: string,
+  templateId: string | null | undefined,
+  props: Record<string, PropertyValue>,
+  title: string,
+): PageMeta {
+  const nb = notebook();
+  const schema = nb.getPage(dbId)?.schema;
+  const id = templateId === undefined ? schema?.defaultTemplate : templateId;
+  const t = id ? nb.getPage(id) : undefined;
+  if (!t || t.trashedAt || !isTemplateRow(t) || t.parentId !== dbId) return useStore.getState().create({ parentId: dbId, title, props });
+  const start = fromTemplate(t, props, title);
+  return useStore.getState().create({ parentId: dbId, ...start, content: structuredClone(nb.getContent(t.id) ?? []) });
+}
+
+/** Runs a button column's steps on one row. */
+export function runButton(rowId: string, prop: Property) {
+  const actions = prop.button?.actions ?? [];
+  if (!actions.length) return;
+  runAutomation(
+    { id: `button:${prop.id}`, name: prop.button?.label ?? prop.name, enabled: true, createdAt: "", trigger: { type: "created" }, actions },
+    rowId,
+  );
 }
 
 /** A new row's starting status ("Not started"), like Notion. */
@@ -210,7 +243,7 @@ function syncRelations(before: PageMeta, after: PageMeta) {
 }
 
 function runChangeAutomations(before: PageMeta | null, after: PageMeta) {
-  if (!after.parentId || automationDepth > 3) return;
+  if (!after.parentId || automationDepth > 3 || isTemplateRow(after)) return;
   const automations = notebook().getPage(after.parentId)?.schema?.automations ?? [];
   for (const a of automations) if (triggeredBy(a, before, after)) runAutomation(a, after.id);
 }
@@ -229,7 +262,7 @@ export function sidebarChildren(pages: Record<string, PageMeta>, parentId: strin
 }
 
 export function rowsOf(pages: Record<string, PageMeta>, dbId: string) {
-  return Object.values(pages).filter((p) => p.parentId === dbId && !p.trashedAt);
+  return Object.values(pages).filter((p) => p.parentId === dbId && !p.trashedAt && !isTemplateRow(p));
 }
 
 export function ancestors(pages: Record<string, PageMeta>, id: string): PageMeta[] {

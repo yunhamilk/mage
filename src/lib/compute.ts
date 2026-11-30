@@ -2,8 +2,9 @@
 // A rollup can look at a formula or another rollup in the linked database ("rollups of rollups");
 // loops are caught and come out empty instead of freezing the app.
 import type { DatabaseSchema, PageMeta, Property, PropertyValue, RollupFn } from "./types.ts";
-import { FormulaError, effectiveType, run, toPropertyValue, toText, type FVal } from "./formula.ts";
+import { FormulaError, columnValue, effectiveType, isRowRef, run, toPropertyValue, toText, type Context, type FVal } from "./formula.ts";
 import { displayText } from "./query.ts";
+import { isTemplateRow } from "./rowTemplates.ts";
 
 const CALCULATED = new Set(["formula", "rollup"]);
 const BUSY = Symbol("busy");
@@ -13,12 +14,15 @@ export const ROLLUP_LABELS: Record<RollupFn, string> = {
   count: "Count linked rows",
   count_values: "Count values",
   count_unique: "Count different values",
+  count_empty: "Count empty",
   sum: "Sum",
   average: "Average",
   median: "Median",
   min: "Smallest",
   max: "Largest",
   range: "Range (largest − smallest)",
+  variance: "Variance",
+  stdev: "Standard deviation",
   earliest: "Earliest date",
   latest: "Latest date",
   date_range: "Days from earliest to latest",
@@ -26,7 +30,17 @@ export const ROLLUP_LABELS: Record<RollupFn, string> = {
   unchecked: "Count not ticked",
   percent_checked: "Percent ticked",
   percent_empty: "Percent empty",
+  percent_not_empty: "Percent not empty",
 };
+
+/** Which summaries make sense for a kind of column (used by rollups and the table's bottom row). */
+export function summariesFor(kind: string): RollupFn[] {
+  const any: RollupFn[] = ["count", "count_values", "count_empty", "count_unique", "percent_empty", "percent_not_empty"];
+  if (kind === "number" || kind === "timer") return [...any, "sum", "average", "median", "min", "max", "range", "variance", "stdev"];
+  if (kind === "date") return [...any, "earliest", "latest", "date_range"];
+  if (kind === "checkbox") return ["count", "checked", "unchecked", "percent_checked"];
+  return any;
+}
 
 export class Computer {
   private pages: Record<string, PageMeta>;
@@ -36,6 +50,8 @@ export class Computer {
   private schemaMemo = new Map<string, DatabaseSchema>();
   /** Formula columns with a mistake: column id → what's wrong. */
   readonly errors = new Map<string, string>();
+  /** How deep formulas reading other pages' formulas have gone (to stop loops). */
+  private depth = 0;
 
   constructor(pages: Record<string, PageMeta>, now = new Date()) {
     this.pages = pages;
@@ -43,7 +59,7 @@ export class Computer {
   }
 
   private rawRows(dbId: string): PageMeta[] {
-    return Object.values(this.pages).filter((r) => r.parentId === dbId && !r.trashedAt);
+    return Object.values(this.pages).filter((r) => r.parentId === dbId && !r.trashedAt && !isTemplateRow(r));
   }
 
   /** A database's schema, with each formula's result kind filled in. */
@@ -115,7 +131,7 @@ export class Computer {
     const s = schema ?? this.pages[row.parentId ?? ""]?.schema ?? { properties: [], views: [] };
     if (p.type === "formula") {
       try {
-        out = toPropertyValue(run(p.formula ?? "", { row, schema: s, now: this.now, lookup: (r, q) => this.fval(r, q) }));
+        out = toPropertyValue(run(p.formula ?? "", this.context(row, s)));
       } catch (e) {
         if (!this.errors.has(p.id)) this.errors.set(p.id, e instanceof Error ? e.message : String(e));
       }
@@ -124,16 +140,36 @@ export class Computer {
     return out;
   }
 
-  /** A column as a formula sees it (relations become the linked rows' names). */
+  /** Everything a formula running on `row` needs, including reading linked pages. */
+  context(row: PageMeta, schema: DatabaseSchema): Context {
+    return {
+      row,
+      schema,
+      now: this.now,
+      lookup: (r, q) => this.fval(r, q),
+      rowProp: (id, name) => {
+        const target = this.pages[id];
+        if (!target || target.trashedAt) return null;
+        const s = this.pages[target.parentId ?? ""]?.schema ?? { properties: [], views: [] };
+        return columnValue(name, this.context(target, s));
+      },
+    };
+  }
+
+  /** A column as a formula sees it (relations become the linked pages). */
   private fval(row: PageMeta, p: Property, schema?: DatabaseSchema): FVal {
-    if (p.type === "relation") return this.linked(row, p).map((r) => r.title);
+    if (p.type === "relation") return this.linked(row, p).map((r) => ({ row: r.id, title: r.title }));
     if (p.type === "formula") {
       const s = schema ?? this.pages[row.parentId ?? ""]?.schema ?? { properties: [], views: [] };
+      if (this.depth > 24) throw new FormulaError("Formulas refer to each other in a loop");
+      this.depth++;
       try {
-        return run(p.formula ?? "", { row, schema: s, now: this.now, lookup: (r, q) => this.fval(r, q) });
+        return run(p.formula ?? "", this.context(row, s));
       } catch (e) {
         if (e instanceof FormulaError) throw e;
         return null;
+      } finally {
+        this.depth--;
       }
     }
     const v = this.value(row, p, schema);
@@ -185,6 +221,17 @@ export function summarize(fn: RollupFn, values: PropertyValue[], p: Property | n
       return flat.filter((v) => !isEmpty(v) && v !== false).length;
     case "count_unique":
       return new Set(flat.filter((v) => !isEmpty(v)).map((v) => String(v))).size;
+    case "count_empty":
+      return values.filter(isEmpty).length;
+    case "percent_not_empty":
+      return values.length ? Math.round((values.filter((v) => !isEmpty(v)).length / values.length) * 100) : null;
+    case "variance":
+    case "stdev": {
+      if (nums.length < 2) return nums.length ? 0 : null;
+      const mean = nums.reduce((a, b) => a + b, 0) / nums.length;
+      const v = nums.reduce((s, x) => s + (x - mean) ** 2, 0) / (nums.length - 1);
+      return round(fn === "variance" ? v : Math.sqrt(v));
+    }
     case "sum":
       return round(nums.reduce((a, b) => a + b, 0));
     case "average":
@@ -223,6 +270,7 @@ export function summarize(fn: RollupFn, values: PropertyValue[], p: Property | n
 
 function kindOf(v: FVal): Property["resultType"] | null {
   if (v === null) return null;
+  if (isRowRef(v)) return "text";
   if (typeof v === "object" && !Array.isArray(v)) return "date";
   if (typeof v === "number") return "number";
   if (typeof v === "boolean") return "checkbox";
@@ -231,6 +279,7 @@ function kindOf(v: FVal): Property["resultType"] | null {
 
 function guessKind(f: string): Property["resultType"] {
   if (/^\s*(dateAdd|dateSubtract|today|now)\s*\(/.test(f)) return "date";
-  if (/^\s*(dateBetween|length|round|floor|ceil|abs|min|max|toNumber|year|month|date|day|hour|minute)\s*\(/.test(f)) return "number";
+  if (/^\s*(dateBetween|length|round|floor|ceil|abs|min|max|toNumber|year|month|date|day|hour|minute|sum|average|median|variance|stdev)\s*\(/.test(f)) return "number";
+  if (/\.(sum|average|median|variance|stdev|length)\(\)\s*$/.test(f)) return "number";
   return "text";
 }

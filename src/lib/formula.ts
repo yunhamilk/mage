@@ -7,6 +7,12 @@
 //   prop("Price") * prop("Qty")
 //
 // Operators: + - * / %  == != > < >= <=  and or not (also && || !). Text joins with +.
+//
+// Lists and linked pages (Notion-style): a relation column is a list of the linked pages, and
+// `current` is each item in turn inside map / filter / find / some / every:
+//   prop("Tasks").filter(current.prop("Done")).map(current.prop("Hours")).sum()
+//   prop("Project").first().prop("Due")
+// `x.f(a)` is the same as `f(x, a)`.
 import type { DatabaseSchema, PageMeta, Property, PropertyValue } from "./types.ts";
 import { toDay } from "./dates.ts";
 
@@ -14,7 +20,12 @@ import { toDay } from "./dates.ts";
 export interface FDate {
   date: string;
 }
-export type FVal = number | string | boolean | FDate | FVal[] | null;
+/** A linked page (from a relation column) inside a formula. As text it's the page's name. */
+export interface FRow {
+  row: string;
+  title: string;
+}
+export type FVal = number | string | boolean | FDate | FRow | FVal[] | null;
 
 export class FormulaError extends Error {}
 
@@ -62,7 +73,7 @@ function tokenize(src: string): Tok[] {
       i += 2;
       continue;
     }
-    if ("+-*/%()<>,!=".includes(c)) {
+    if ("+-*/%()<>,!=.".includes(c)) {
       out.push({ t: "op", v: c === "=" ? "==" : c });
       i++;
       continue;
@@ -75,6 +86,8 @@ function tokenize(src: string): Tok[] {
 type Node =
   | { k: "lit"; v: FVal }
   | { k: "call"; name: string; args: Node[] }
+  | { k: "cur" }
+  | { k: "idx" }
   | { k: "un"; op: string; x: Node }
   | { k: "bin"; op: string; a: Node; b: Node };
 
@@ -113,6 +126,8 @@ export function parse(src: string): Node {
     if (t.t === "op" && (t.v === "-" || t.v === "!")) return { k: "un", op: t.v, x: unary() };
     if (t.t === "id") {
       if (t.v === "true" || t.v === "false") return { k: "lit", v: t.v === "true" };
+      if (t.v === "current") return { k: "cur" };
+      if (t.v === "index") return { k: "idx" };
       if (t.v === "not") return { k: "un", op: "!", x: unary() };
       if (isOp("(")) {
         pos++;
@@ -131,10 +146,34 @@ export function parse(src: string): Node {
     }
     throw new FormulaError(`Unexpected "${t.v}"`);
   };
-  const unary = (): Node => primary();
+  // x.f(a, b) means f(x, a, b): lets formulas read left to right, like Notion's.
+  const postfix = (): Node => {
+    let node = primary();
+    while (isOp(".")) {
+      pos++;
+      const t = peek();
+      if (!t || t.t !== "id") throw new FormulaError('Expected a function name after "."');
+      pos++;
+      const args: Node[] = [node];
+      if (isOp("(")) {
+        pos++;
+        if (!isOp(")")) {
+          args.push(expr(0));
+          while (isOp(",")) {
+            pos++;
+            args.push(expr(0));
+          }
+        }
+        expect(")");
+      }
+      node = { k: "call", name: t.v, args };
+    }
+    return node;
+  };
+  const unary = (): Node => postfix();
 
   const expr = (min: number): Node => {
-    let left = primary();
+    let left = postfix();
     for (;;) {
       const t = peek();
       if (!t) break;
@@ -157,6 +196,7 @@ export function parse(src: string): Node {
 // ---------- values ----------
 
 const isDate = (v: FVal): v is FDate => typeof v === "object" && v !== null && !Array.isArray(v) && "date" in v;
+export const isRowRef = (v: FVal): v is FRow => typeof v === "object" && v !== null && !Array.isArray(v) && "row" in v;
 const hasTime = (d: FDate) => d.date.length > 10;
 
 function toJs(d: FDate): Date {
@@ -178,6 +218,7 @@ function truthy(v: FVal): boolean {
 export function toText(v: FVal): string {
   if (v === null) return "";
   if (Array.isArray(v)) return v.map(toText).join(", ");
+  if (isRowRef(v)) return v.title || "Untitled";
   if (isDate(v)) return formatDate(v, hasTime(v) ? "MMM D, YYYY h:mm A" : "MMM D, YYYY");
   if (typeof v === "number") return String(Math.round(v * 1e10) / 1e10);
   return String(v);
@@ -197,6 +238,7 @@ function date(v: FVal, fn: string): FDate {
 function describe(v: FVal) {
   if (v === null) return "an empty value";
   if (isDate(v)) return "a date";
+  if (isRowRef(v)) return "a linked page";
   if (Array.isArray(v)) return "a list";
   return typeof v === "string" ? `the text "${v}"` : `${typeof v === "number" ? "the number" : ""} ${v}`.trim();
 }
@@ -291,6 +333,8 @@ function compare(a: FVal, b: FVal): number {
 }
 function equal(a: FVal, b: FVal): boolean {
   if (isDate(a) && isDate(b)) return a.date === b.date;
+  if (isRowRef(a) && isRowRef(b)) return a.row === b.row;
+  if (isRowRef(a) || isRowRef(b)) return toText(a) === toText(b);
   if (Array.isArray(a) || Array.isArray(b)) return toText(a) === toText(b);
   if (typeof a === "number" && typeof b === "string") return a === Number(b);
   if (typeof b === "number" && typeof a === "string") return b === Number(a);
@@ -306,6 +350,11 @@ export interface Context {
   depth?: number;
   /** Works out formula, rollup and relation columns (given by the calculator in compute.ts). */
   lookup?: (row: PageMeta, p: Property) => FVal;
+  /** A column of a linked page, by name (given by the calculator in compute.ts). */
+  rowProp?: (rowId: string, name: string) => FVal;
+  /** Inside map / filter / …: the item being looked at, and its position (0, 1, 2…). */
+  current?: FVal;
+  index?: number;
 }
 
 /** The functions you can use, with a short description (shown in the formula editor). */
@@ -324,6 +373,12 @@ export const FUNCTIONS: [string, string][] = [
   ["contains(text, part)", "true if the text includes the part"],
   ["length(x) lower(x) upper(x) concat(a, b, …) format(x)", "text helpers"],
   ["round(n, digits) floor(n) ceil(n) abs(n) min(a, b) max(a, b) toNumber(x)", "number helpers"],
+  ["sum(list) average(list) median(list) variance(list) stdev(list)", "math on a list (variance and stdev treat it as a sample)"],
+  ['prop("Tasks").map(current.prop("Hours"))', "a column of every linked page (current = each one)"],
+  ['prop("Tasks").filter(current.prop("Done"))', "only the linked pages that pass a test"],
+  ["find(list, test) some(list, test) every(list, test)", "the first item that passes, or whether any / all do"],
+  ['first(list) last(list) at(list, n) join(list, ", ") unique(list) sort(list) reverse(list)', "list helpers"],
+  ['x.f(a)', 'the same as f(x, a), e.g. prop("Tasks").length()'],
 ];
 
 function evaluate(node: Node, ctx: Context): FVal {
@@ -371,8 +426,26 @@ function evaluate(node: Node, ctx: Context): FVal {
     }
     case "call":
       return call(node, ctx);
+    case "cur":
+      if (ctx.current === undefined) throw new FormulaError('"current" only works inside map, filter, find, some or every');
+      return ctx.current;
+    case "idx":
+      if (ctx.index === undefined) throw new FormulaError('"index" only works inside map, filter, find, some or every');
+      return ctx.index;
   }
 }
+
+/** Every number in the values given (lists are opened up), skipping empty ones. */
+function numbers(a: FVal[], fn: string): number[] {
+  const flat = a.flatMap(function open(x): FVal[] {
+    return Array.isArray(x) ? x.flatMap(open) : [x];
+  });
+  return flat.filter((x) => x !== null && x !== "").map((x) => num(x, fn));
+}
+const roundish = (n: number) => Math.round(n * 1e10) / 1e10;
+
+/** Functions whose second part is worked out once for each item, with `current` set to it. */
+const EACH = new Set(["map", "filter", "find", "some", "every"]);
 
 function call(node: { name: string; args: Node[] }, ctx: Context): FVal {
   const name = node.name;
@@ -385,6 +458,24 @@ function call(node: { name: string; args: Node[] }, ctx: Context): FVal {
         ? evaluate(node.args[2], ctx)
         : null;
   }
+  if (EACH.has(name)) {
+    if (node.args.length < 2) throw new FormulaError(`${name} needs a list and what to do with each item: ${name}(list, current…)`);
+    const raw = evaluate(node.args[0], ctx);
+    const list = Array.isArray(raw) ? raw : raw === null ? [] : [raw];
+    const each = (item: FVal, i: number) => evaluate(node.args[1], { ...ctx, current: item, index: i });
+    switch (name) {
+      case "map":
+        return list.map(each);
+      case "filter":
+        return list.filter((x, i) => truthy(each(x, i)));
+      case "find":
+        return list.find((x, i) => truthy(each(x, i))) ?? null;
+      case "some":
+        return list.some((x, i) => truthy(each(x, i)));
+      case "every":
+        return list.every((x, i) => truthy(each(x, i)));
+    }
+  }
   const a = node.args.map((x) => evaluate(x, ctx));
   const need = (n: number) => {
     if (a.length < n) throw new FormulaError(`${name} needs ${n} value${n === 1 ? "" : "s"}`);
@@ -393,6 +484,17 @@ function call(node: { name: string; args: Node[] }, ctx: Context): FVal {
   switch (name) {
     case "prop":
       need(1);
+      // current.prop("Due") / prop("Tasks").prop("Hours"): a column of a linked page (or of each one).
+      if (a.length >= 2 && (isRowRef(a[0]) || Array.isArray(a[0]) || a[0] === null)) {
+        const field = String(a[1]);
+        const read = (r: FVal): FVal => {
+          if (!isRowRef(r)) throw new FormulaError(`.prop("${field}") needs a linked page, but got ${describe(r)}`);
+          if (!ctx.rowProp) throw new FormulaError("Linked pages can't be read here");
+          return ctx.rowProp(r.row, field);
+        };
+        if (a[0] === null) return null;
+        return Array.isArray(a[0]) ? a[0].map(read) : read(a[0]);
+      }
       return propValue(String(a[0]), ctx);
     case "today":
       return { date: toDay(now) };
@@ -461,13 +563,62 @@ function call(node: { name: string; args: Node[] }, ctx: Context): FVal {
       return Math.ceil(num(a[0], name));
     case "abs":
       return Math.abs(num(a[0], name));
-    case "min":
-      return Math.min(...a.map((x) => num(x, name)));
-    case "max":
-      return Math.max(...a.map((x) => num(x, name)));
+    case "min": {
+      const n = numbers(a, name);
+      return n.length ? Math.min(...n) : null;
+    }
+    case "max": {
+      const n = numbers(a, name);
+      return n.length ? Math.max(...n) : null;
+    }
+    case "sum":
+      return roundish(numbers(a, name).reduce((x, y) => x + y, 0));
+    case "average": {
+      const n = numbers(a, name);
+      return n.length ? roundish(n.reduce((x, y) => x + y, 0) / n.length) : null;
+    }
+    case "median": {
+      const n = numbers(a, name).sort((x, y) => x - y);
+      if (!n.length) return null;
+      const m = Math.floor(n.length / 2);
+      return n.length % 2 ? n[m] : roundish((n[m - 1] + n[m]) / 2);
+    }
+    case "variance":
+    case "stdev": {
+      const n = numbers(a, name);
+      if (n.length < 2) return n.length ? 0 : null;
+      const mean = n.reduce((x, y) => x + y, 0) / n.length;
+      const v = n.reduce((s, x) => s + (x - mean) ** 2, 0) / (n.length - 1);
+      return roundish(name === "variance" ? v : Math.sqrt(v));
+    }
+    case "first":
+      return Array.isArray(a[0]) ? (a[0][0] ?? null) : (a[0] ?? null);
+    case "last":
+      return Array.isArray(a[0]) ? (a[0][a[0].length - 1] ?? null) : (a[0] ?? null);
+    case "at": {
+      need(2);
+      const list = Array.isArray(a[0]) ? a[0] : [a[0]];
+      const i = num(a[1], name);
+      return list[i < 0 ? list.length + i : i] ?? null;
+    }
+    case "join":
+      return (Array.isArray(a[0]) ? a[0] : [a[0]]).map(toText).filter(Boolean).join(a.length > 1 ? toText(a[1]) : ", ");
+    case "unique": {
+      const list = Array.isArray(a[0]) ? a[0] : [a[0]];
+      const out: FVal[] = [];
+      for (const x of list) if (!out.some((y) => equal(x, y))) out.push(x);
+      return out;
+    }
+    case "sort":
+      return [...(Array.isArray(a[0]) ? a[0] : [a[0]])].sort(compare);
+    case "reverse":
+      return [...(Array.isArray(a[0]) ? a[0] : [a[0]])].reverse();
   }
   throw new FormulaError(`There's no function called "${name}"`);
 }
+
+/** A column's value for the row a formula is running on, by the column's name. */
+export const columnValue = (name: string, ctx: Context) => propValue(name, ctx);
 
 function propValue(name: string, ctx: Context): FVal {
   const { row, schema } = ctx;
@@ -529,13 +680,14 @@ export function run(formula: string, ctx: Context): FVal {
 export function toPropertyValue(v: FVal): PropertyValue {
   if (v === null) return null;
   if (isDate(v)) return v.date;
-  if (Array.isArray(v)) return toText(v);
+  if (Array.isArray(v) || isRowRef(v)) return toText(v);
   return v;
 }
 
 function kindOf(v: FVal): Property["resultType"] | null {
   if (v === null) return null;
   if (isDate(v)) return "date";
+  if (isRowRef(v)) return "text";
   if (typeof v === "number") return "number";
   if (typeof v === "boolean") return "checkbox";
   return "text";
@@ -586,7 +738,8 @@ export function applyFormulas(
 /** Before any row has a value, guess from the formula itself (for calendars and filters). */
 function guessKind(f: string): Property["resultType"] {
   if (/^\s*(dateAdd|dateSubtract|today|now)\s*\(/.test(f)) return "date";
-  if (/^\s*(dateBetween|length|round|floor|ceil|abs|min|max|toNumber|year|month|date|day|hour|minute)\s*\(/.test(f)) return "number";
+  if (/^\s*(dateBetween|length|round|floor|ceil|abs|min|max|toNumber|year|month|date|day|hour|minute|sum|average|median|variance|stdev)\s*\(/.test(f)) return "number";
+  if (/\.(sum|average|median|variance|stdev|length)\(\)\s*$/.test(f)) return "number";
   return "text";
 }
 

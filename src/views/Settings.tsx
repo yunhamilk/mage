@@ -28,7 +28,7 @@ import { ColorSwatch, addMyColor, myColors } from "../components/ColorPicker.tsx
 
 export function Settings() {
   const pref = useThemePref();
-  const [fullWidth, setFullWidth] = useState(() => notebook().getSetting<boolean>("layout.fullWidth") === true);
+  const [fullWidth, setFullWidth] = useState(() => notebook().getSetting<boolean>("layout.fullWidth") !== false);
   const [font, setFont] = useState(() => notebook().getSetting<string>("theme.font"));
   return (
     <div className="simple-page">

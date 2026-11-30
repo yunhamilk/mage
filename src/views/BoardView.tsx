@@ -1,11 +1,12 @@
 import { useState } from "react";
+import { isTemplateRow } from "../lib/rowTemplates.ts";
 import { Plus } from "lucide-react";
 import type { PageMeta, View } from "../lib/types.ts";
 import { groupRows, isDone, ruleColor } from "../lib/query.ts";
 import { tint } from "../lib/palette.ts";
 import { repeatKey } from "../lib/recurrence.ts";
 import { remindKey } from "../lib/automations.ts";
-import { timerProps } from "../components/RelationValue.tsx";
+import { buttonProps, timerProps } from "../components/RelationValue.tsx";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
 import { pageHref } from "../lib/router.ts";
 import { Chip, PropValue } from "../components/PropValue.tsx";
@@ -48,7 +49,7 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
   const linkedRows =
     groupProp.type === "relation"
       ? Object.values(pages)
-          .filter((p) => p.parentId === groupProp.relation?.databaseId && !p.trashedAt)
+          .filter((p) => p.parentId === groupProp.relation?.databaseId && !p.trashedAt && !isTemplateRow(p))
           .sort((a, b) => a.position - b.position)
       : undefined;
   const groups = groupRows(rows, groupProp, linkedRows);
@@ -129,6 +130,7 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                         repeat={p.type === "date" ? r.props[repeatKey(p.id)] : undefined}
                         remind={p.type === "date" ? r.props[remindKey(p.id)] : undefined}
                         {...(p.type === "timer" ? timerProps(r.id, p) : {})}
+                        {...(p.type === "button" ? buttonProps(r.id, p) : {})}
                       />
                     </div>
                   );

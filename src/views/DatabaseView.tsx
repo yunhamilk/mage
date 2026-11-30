@@ -1,6 +1,11 @@
 import { useMemo, useState } from "react";
+import { TEMPLATE_KEY, isTemplateRow, templatesOf } from "../lib/rowTemplates.ts";
 import {
   ArrowUpDown,
+  ChevronDown,
+  FileText,
+  Pencil,
+  Star,
   CalendarDays,
   Copy,
   Eye,
@@ -255,7 +260,7 @@ function Toolbar({
   rows: PageMeta[];
   ctx: QueryContext;
 }) {
-  const { schema, addRow, locked, combined } = dbApi;
+  const { schema, locked, combined } = dbApi;
   const [automations, setAutomations] = useState(false);
   const [picking, setPicking] = useState(false);
   const sourcesPop = usePopover();
@@ -275,9 +280,7 @@ function Toolbar({
           <Lock size={13} /> Columns and views are locked
         </span>
         <span className="spacer" />
-        <button className="btn primary sm" onClick={() => dbApi.open(addRow(prefillFromFilters(view, dbApi.contextPageId)).id)}>
-          New
-        </button>
+        <NewButton dbApi={dbApi} view={view} />
       </div>
     );
 
@@ -380,13 +383,7 @@ function Toolbar({
         </Popover>
       )}
       <span className="spacer" />
-      <button
-        hidden={view.hideNew}
-        className="btn primary sm"
-        onClick={() => dbApi.open(addRow(prefillFromFilters(view, dbApi.contextPageId)).id)}
-      >
-        New
-      </button>
+      <NewButton dbApi={dbApi} view={view} />
 
       {filterPop.anchor && (
         <Popover anchor={filterPop.anchor} onClose={filterPop.close} width={480}>
@@ -410,7 +407,7 @@ function Toolbar({
                   }
                 >
                   <option value={TITLE}>Name</option>
-                  {schema.properties.map((p) => (
+                  {schema.properties.filter((p) => p.type !== "button" && p.type !== "files").map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                     </option>
@@ -722,6 +719,8 @@ const OPS_BY_TYPE: Record<Property["type"] | "title", FilterOp[]> = {
   relation: ["contains", "is_not", "is_empty", "is_not_empty"],
   rollup: ["is", "before", "after", "is_empty", "is_not_empty"],
   timer: ["before", "after", "is_empty", "is_not_empty"],
+  files: ["contains", "is_empty", "is_not_empty"],
+  button: [],
 };
 
 const OP_LABELS: Record<FilterOp, string> = {
@@ -758,7 +757,7 @@ function FilterEditor({
   const pagesNow = useStore.getState().pages;
   const relationChoices = (p: Property) =>
     Object.values(pagesNow)
-      .filter((r) => r.parentId === p.relation?.databaseId && !r.trashedAt)
+      .filter((r) => r.parentId === p.relation?.databaseId && !r.trashedAt && !isTemplateRow(r))
       .map((r) => ({ id: r.id, name: r.title || "Untitled" }));
   const { schema } = dbApi;
   const typeOf = (id: string) =>
@@ -783,7 +782,7 @@ function FilterEditor({
               }}
             >
               <option value={TITLE}>Name</option>
-              {schema.properties.map((p) => (
+              {schema.properties.filter((p) => p.type !== "button").map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
@@ -902,6 +901,112 @@ function FilterEditor({
         Add a filter
       </MenuItem>
     </div>
+  );
+}
+
+/**
+ * "New", and next to it ▾: start a row from one of the database's templates, a blank page, or
+ * make a new template (a page whose properties and content new rows can start with).
+ */
+function NewButton({ dbApi, view }: { dbApi: DatabaseApi; view: View }) {
+  const pop = usePopover();
+  const pages = useStore((s) => s.pages);
+  const dbId = dbApi.db?.id ?? "";
+  const templates = dbApi.combined ? [] : templatesOf(pages, dbId);
+  const def = templates.some((t) => t.id === dbApi.schema.defaultTemplate) ? dbApi.schema.defaultTemplate : undefined;
+  const make = (templateId?: string | null) => {
+    const row = dbApi.addRow(prefillFromFilters(view, dbApi.contextPageId), "", templateId);
+    if (templateId !== undefined || def) window.location.hash = `/p/${row.id}`;
+    else dbApi.open(row.id);
+  };
+  const setDefault = (id: string | undefined) => {
+    const s = useStore.getState().pages[dbId]?.schema;
+    if (s) useStore.getState().update(dbId, { schema: { ...s, defaultTemplate: id } });
+  };
+  const newTemplate = () => {
+    const t = useStore.getState().create({ parentId: dbId, title: "", props: { [TEMPLATE_KEY]: true } });
+    window.location.hash = `/p/${t.id}`;
+  };
+  return (
+    <span className="split-btn" hidden={view.hideNew}>
+      <button className="btn primary sm" title={def ? `New, from the "${displayTitle(pages[def])}" template` : undefined} onClick={() => make()}>
+        New
+      </button>
+      {!dbApi.combined && (
+        <button className="btn primary sm split-more" aria-label="Templates" title="Templates" onClick={(e) => pop.toggle(e.currentTarget)}>
+          <ChevronDown size={14} />
+        </button>
+      )}
+      {pop.anchor && (
+        <Popover anchor={pop.anchor} onClose={pop.close} width={290} align="end">
+          <div className="menu-hint">Templates</div>
+          {templates.map((t) => (
+            <div className="template-row" key={t.id}>
+              <button
+                className="menu-item"
+                onClick={() => {
+                  pop.close();
+                  make(t.id);
+                }}
+              >
+                <span className="menu-icon">
+                  <PageIcon page={t} size={14} />
+                </span>
+                <span className="menu-label">{displayTitle(t)}</span>
+                {def === t.id && <span className="menu-desc">Default</span>}
+              </button>
+              <button
+                className="icon-btn sm"
+                title={def === t.id ? "Stop using it for every new row" : "Use it for every new row"}
+                aria-label="Default template"
+                onClick={() => setDefault(def === t.id ? undefined : t.id)}
+              >
+                <Star size={13} fill={def === t.id ? "currentColor" : "none"} />
+              </button>
+              <button
+                className="icon-btn sm"
+                title="Edit template"
+                aria-label="Edit template"
+                onClick={() => {
+                  pop.close();
+                  window.location.hash = `/p/${t.id}`;
+                }}
+              >
+                <Pencil size={13} />
+              </button>
+            </div>
+          ))}
+          {!templates.length && (
+            <p className="muted small menu-note">A template is a ready-made page: new rows can start with its properties and content.</p>
+          )}
+          <div className="menu-sep" />
+          <button
+            className="menu-item"
+            onClick={() => {
+              pop.close();
+              make(null);
+            }}
+          >
+            <span className="menu-icon">
+              <FileText size={14} />
+            </span>
+            <span className="menu-label">Blank page</span>
+          </button>
+          <button
+            className="menu-item"
+            onClick={() => {
+              pop.close();
+              newTemplate();
+            }}
+          >
+            <span className="menu-icon">
+              <Plus size={14} />
+            </span>
+            <span className="menu-label">New template</span>
+          </button>
+        </Popover>
+      )}
+    </span>
   );
 }
 

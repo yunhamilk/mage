@@ -1,5 +1,6 @@
 // Every page you've saved, newest first, like Evernote's note list. Narrow it down by type
 // or by typing, and open anything to read, annotate or turn into tasks.
+import { isTemplateRow } from "../lib/rowTemplates.ts";
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { ancestors, displayTitle, isRow, useStore } from "../store.ts";
@@ -50,7 +51,7 @@ export function AllPages() {
     const matches = q.trim() ? new Set(nb.search(q, 10_000).map((h) => h.id)) : null;
     const kindOf = (p: PageMeta): Kind => (p.kind === "database" ? "databases" : isRow(p, pages) ? "rows" : "pages");
     const items = Object.values(pages).filter(
-      (p) => !p.trashedAt && (prefs.kind === "all" || kindOf(p) === prefs.kind) && (!matches || matches.has(p.id)),
+      (p) => !p.trashedAt && !isTemplateRow(p) && (prefs.kind === "all" || kindOf(p) === prefs.kind) && (!matches || matches.has(p.id)),
     );
     const key = prefs.order === "edited" ? "updatedAt" : "createdAt";
     items.sort((a, b) =>

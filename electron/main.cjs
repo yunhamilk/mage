@@ -1,6 +1,6 @@
 // The Mage desktop app. It shows the same app as the website, but saves notes to a real folder
 // (Documents/Mage unless you pick another) and can download private calendar links.
-const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require("electron");
 const fs = require("node:fs/promises");
 const { cpSync, existsSync } = require("node:fs");
 const path = require("node:path");
@@ -140,10 +140,37 @@ ipcMain.handle("nb:show", (event) => {
 ipcMain.handle("nb:getOpenAtLogin", () => app.getLoginItemSettings().openAtLogin);
 ipcMain.handle("nb:setOpenAtLogin", (_e, on) => app.setLoginItemSettings({ openAtLogin: Boolean(on), openAsHidden: true }));
 
+// The window's size and place are remembered; the very first time it fills the screen.
+const windowFile = () => path.join(app.getPath("userData"), "window.json");
+function savedWindow() {
+  try {
+    const s = JSON.parse(require("node:fs").readFileSync(windowFile(), "utf8"));
+    const b = s.bounds;
+    const onScreen = screen.getAllDisplays().some(({ workArea: a }) => b.x < a.x + a.width && b.x + b.width > a.x && b.y < a.y + a.height && b.y + b.height > a.y);
+    return onScreen ? s : null;
+  } catch {
+    return null;
+  }
+}
+function rememberWindow(win) {
+  let timer = null;
+  const save = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (win.isDestroyed()) return;
+      const state = { bounds: win.getNormalBounds(), maximized: win.isMaximized(), fullScreen: win.isFullScreen() };
+      require("node:fs").writeFile(windowFile(), JSON.stringify(state), () => {});
+    }, 400);
+  };
+  for (const e of ["resize", "move", "maximize", "unmaximize", "enter-full-screen", "leave-full-screen"]) win.on(e, save);
+}
+
 function createWindow() {
+  const saved = process.env.NOTEBOOK_HIDDEN ? null : savedWindow();
   const win = new BrowserWindow({
-    width: 1280,
-    height: 840,
+    width: saved?.bounds.width ?? 1280,
+    height: saved?.bounds.height ?? 840,
+    ...(saved ? { x: saved.bounds.x, y: saved.bounds.y } : {}),
     minWidth: 420,
     minHeight: 400,
     title: "Mage",
@@ -156,8 +183,15 @@ function createWindow() {
       nodeIntegration: false,
       // Keep the reminder timer on time even while the window is hidden.
       backgroundThrottling: false,
+      // Shows PDFs (scans, documents) inside the app.
+      plugins: true,
     },
   });
+  if (!process.env.NOTEBOOK_HIDDEN) {
+    if (!saved || saved.maximized) win.maximize();
+    if (saved?.fullScreen) win.setFullScreen(true);
+    rememberWindow(win);
+  }
 
   // Links to websites open in your normal browser, not inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => {

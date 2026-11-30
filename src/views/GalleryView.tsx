@@ -11,7 +11,7 @@ import { api } from "../lib/api.ts";
 import { Chip, PropValue } from "../components/PropValue.tsx";
 import type { DatabaseApi } from "../components/useDatabase.ts";
 import { prefillFromFilters } from "./TableView.tsx";
-import { timerProps } from "../components/RelationValue.tsx";
+import { buttonProps, timerProps } from "../components/RelationValue.tsx";
 
 /** The first image in a page body, if any. */
 function firstImage(content: unknown[]): string | null {
@@ -77,6 +77,7 @@ function Card({ row, view, dbApi, props }: { row: PageMeta; view: View; dbApi: D
                   onAddOption={(name) => addOption(p.id, name)}
                   warnOverdue={!isDone(row, schema)}
                   {...(p.type === "timer" ? timerProps(row.id, p) : {})}
+                  {...(p.type === "button" ? buttonProps(row.id, p) : {})}
                 />
               </div>
             ))}

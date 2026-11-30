@@ -71,3 +71,22 @@ describe("formulas", () => {
     expect(effectiveType(out.schema.properties.find((p) => p.id === "remind")!)).toBe("date");
   });
 });
+
+describe("list math", () => {
+  const schema = { properties: [], views: [] };
+  const row = { id: "r", parentId: null, kind: "page" as const, title: "R", icon: null, schema: null, props: {}, position: 0, createdAt: "", updatedAt: "", trashedAt: null };
+  const f = (src: string) => run(src, { row, schema });
+  it("sums, averages and spreads", () => {
+    expect(f("sum(2, 4, 9)")).toBe(15);
+    expect(f("average(2, 4, 9)")).toBe(5);
+    expect(f("median(9, 2, 4, 1)")).toBe(3);
+    expect(f("variance(2, 4, 4, 4, 5, 5, 7, 9)")).toBe(4.5714285714);
+    expect(f("round(stdev(2, 4, 4, 4, 5, 5, 7, 9), 3)")).toBe(2.138);
+    expect(f("max(3, 8, 1)")).toBe(8);
+  });
+  it("works with lists and method calls", () => {
+    expect(f('join(map(sort(unique(concat("b", "a", "b").length().format())), current), "-")')).toBe("3");
+    expect(f("filter(map(sum(1, 2), current * 2), current > 1)")).toEqual([6]);
+    expect(f('"abc".upper()')).toBe("ABC");
+  });
+});

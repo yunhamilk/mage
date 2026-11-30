@@ -13,6 +13,7 @@ import { displayTitle } from "../store.ts";
 import { ColorPicker, ColorSwatch, myColors } from "./ColorPicker.tsx";
 import { PropIcon } from "./PropIcon.tsx";
 import type { DatabaseApi } from "./useDatabase.ts";
+import { ActionsEditor } from "./AutomationsDialog.tsx";
 
 const GROUP_LABELS: Record<StatusGroup, string> = {
   todo: "To-do",
@@ -42,6 +43,15 @@ export function PropertyMenu({
   const switchType = (type: PropertyType) => {
     if (type === prop.type) return;
     const { prop: next, values } = changeType(prop, type, rows);
+    // A column still called by its type ("Text 2") takes the new type's name ("Files & media").
+    const auto = new RegExp(`^${TYPE_LABELS[prop.type].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( \\d+)?$`);
+    if (auto.test(prop.name.trim())) {
+      const base = TYPE_LABELS[type];
+      let fresh = base;
+      for (let i = 2; schema.properties.some((p) => p.id !== prop.id && p.name === fresh); i++) fresh = `${base} ${i}`;
+      next.name = fresh;
+      setName(fresh);
+    }
     // Sensible starting points: a relation links to the first other database; a rollup counts.
     const dbId = dbApi.db?.id ?? "";
     if (type === "relation") {
@@ -51,6 +61,11 @@ export function PropertyMenu({
     if (type === "rollup") {
       const rel = schema.properties.find((p) => p.type === "relation");
       next.rollup = { relationId: rel?.id ?? "", propertyId: "title", fn: "count" };
+    }
+    if (type === "button") {
+      // A handy start: a button that starts/stops the first time tracking clock.
+      const timer = schema.properties.find((p) => p.type === "timer");
+      next.button = { label: timer ? "Start / stop" : prop.name, actions: timer ? [{ type: "timer", propId: timer.id, mode: "toggle" }] : [] };
     }
     if (prop.type === "relation" && prop.relation?.reverseId) setTwoWay(prop, false);
     setSchema(updateProperty(useStore.getState().pages[dbId]?.schema ?? schema, prop.id, next));
@@ -62,7 +77,7 @@ export function PropertyMenu({
   };
 
   return (
-    <Popover anchor={anchor} onClose={onClose} width={280}>
+    <Popover anchor={anchor} onClose={onClose} width={prop.type === "button" ? 460 : 280}>
       <div className="prop-menu">
         <input
           autoFocus
@@ -92,6 +107,8 @@ export function PropertyMenu({
         {prop.type === "formula" && <FormulaEditor prop={prop} dbApi={dbApi} onChange={(formula) => update({ formula })} />}
         {prop.type === "relation" && <RelationSettings prop={prop} dbApi={dbApi} />}
         {prop.type === "rollup" && <RollupSettings prop={prop} dbApi={dbApi} onChange={(rollup) => update({ rollup })} />}
+        {prop.type === "button" && <ButtonSettings prop={prop} dbApi={dbApi} onChange={(button) => update({ button })} />}
+        {prop.type === "files" && <p className="muted small menu-note">Photos, scans, PDFs or any file. They're kept in your notebook folder, so backups and sync include them.</p>}
 
         {hasOptions(prop.type) && (
           <>
@@ -207,6 +224,32 @@ function OptionRow({
       <button className="icon-btn" onClick={onDelete} aria-label="Delete option">
         <X size={13} />
       </button>
+    </div>
+  );
+}
+
+/** A button column: its text, and the steps it runs on its row when clicked. */
+function ButtonSettings({
+  prop,
+  dbApi,
+  onChange,
+}: {
+  prop: Property;
+  dbApi: DatabaseApi;
+  onChange: (button: NonNullable<Property["button"]>) => void;
+}) {
+  const cfg = prop.button ?? { label: prop.name, actions: [] };
+  return (
+    <div className="button-settings">
+      <div className="menu-hint">Button text</div>
+      <input className="input sm" value={cfg.label} placeholder={prop.name} onChange={(e) => onChange({ ...cfg, label: e.target.value })} />
+      <div className="menu-hint">When clicked</div>
+      <ActionsEditor actions={cfg.actions} dbApi={dbApi} first="Do" onChange={(actions) => onChange({ ...cfg, actions })} />
+      {!cfg.actions.length && (
+        <p className="muted small">
+          Add a step: start or stop a time tracking clock, add a page from a template, set columns, or notify you.
+        </p>
+      )}
     </div>
   );
 }

@@ -1,7 +1,8 @@
 // "When … then …" rules for a database: e.g. "when Status becomes Done, set Finished to today",
 // or "2 days before Due (a formula date works too), notify me".
 import { createPortal } from "react-dom";
-import { Bell, Plus, Trash2, X, Zap } from "lucide-react";
+import { Bell, Plus, Timer as TimerIcon, Trash2, X, Zap } from "lucide-react";
+import { templatesOf } from "../lib/rowTemplates.ts";
 import type { Automation, AutomationAction, Property } from "../lib/types.ts";
 import { effectiveType } from "../lib/formula.ts";
 import { newId } from "../lib/templates.ts";
@@ -86,7 +87,7 @@ export function AutomationsDialog({ dbApi, onClose }: { dbApi: DatabaseApi; onCl
           </button>
         </div>
         <p className="muted small">
-          Rules that run by themselves. Date rules go off while Notebook is open (the desktop app keeps running in the
+          Rules that run by themselves. Date rules go off while Mage is open (the desktop app keeps running in the
           background when you close its window).
         </p>
 
@@ -142,7 +143,6 @@ function AutomationCard({
 }) {
   const t = a.trigger;
   const triggerProp = t.type !== "created" ? props.find((p) => p.id === t.propId) : undefined;
-  const setAction = (i: number, act: AutomationAction) => onChange({ actions: a.actions.map((x, j) => (j === i ? act : x)) });
 
   return (
     <div className={`auto-card ${a.enabled ? "" : "off"}`}>
@@ -230,9 +230,41 @@ function AutomationCard({
         )}
       </div>
 
-      {a.actions.map((act, i) => (
+      <ActionsEditor actions={a.actions} dbApi={dbApi} onChange={(actions) => onChange({ actions })} />
+      {t.type === "date" && (
+        <p className="muted small auto-note">
+          Dates without a time go off at your{" "}
+          <a className="link" href="#/settings">
+            reminder time in Settings
+          </a>
+          . Only dates after this rule was made set it off.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The "then …" steps of an automation or a button: set columns, notify, add rows, timers… */
+export function ActionsEditor({
+  actions,
+  dbApi,
+  onChange,
+  first = "Then",
+}: {
+  actions: AutomationAction[];
+  dbApi: DatabaseApi;
+  onChange: (next: AutomationAction[]) => void;
+  first?: string;
+}) {
+  const props = dbApi.schema.properties;
+  const editable = props.filter((p) => !["formula", "rollup", "button", "timer"].includes(p.type));
+  const timers = props.filter((p) => p.type === "timer");
+  const setAction = (i: number, act: AutomationAction) => onChange(actions.map((x, j) => (j === i ? act : x)));
+  return (
+    <>
+      {actions.map((act, i) => (
         <div className="auto-row" key={i}>
-          <span className="auto-label">{i === 0 ? "Then" : "and"}</span>
+          <span className="auto-label">{i === 0 ? first : "and"}</span>
           {act.type === "notify" ? (
             <>
               <Bell size={14} className="muted" />
@@ -244,69 +276,75 @@ function AutomationCard({
               />
             </>
           ) : act.type === "createRow" ? (
-            <CreateRowAction act={act} props={props} onChange={(x) => setAction(i, x)} />
+            <CreateRowAction act={act} props={props} hostId={dbApi.db?.id ?? ""} onChange={(x) => setAction(i, x)} />
           ) : act.type === "updateRelated" ? (
             <UpdateRelatedAction act={act} props={props} onChange={(x) => setAction(i, x)} />
+          ) : act.type === "timer" ? (
+            <>
+              <TimerIcon size={14} className="muted" />
+              <select className="select sm" value={act.mode} onChange={(e) => setAction(i, { ...act, mode: e.target.value as typeof act.mode })}>
+                <option value="toggle">start or stop</option>
+                <option value="start">start</option>
+                <option value="stop">stop</option>
+              </select>
+              <span>the clock in</span>
+              <select className="select sm" value={act.propId} onChange={(e) => setAction(i, { ...act, propId: e.target.value })}>
+                {timers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </>
           ) : (
             <SetAction act={act} dbApi={dbApi} editable={editable} onChange={(x) => setAction(i, x)} />
           )}
-          <button
-            className="icon-btn sm"
-            aria-label="Remove step"
-            onClick={() => onChange({ actions: a.actions.filter((_, j) => j !== i) })}
-          >
+          <button className="icon-btn sm" aria-label="Remove step" onClick={() => onChange(actions.filter((_, j) => j !== i))}>
             <X size={13} />
           </button>
         </div>
       ))}
       <div className="auto-add">
         {editable.length > 0 && (
-          <button
-            className="link-btn"
-            onClick={() =>
-              onChange({ actions: [...a.actions, { type: "set", propId: editable[0].id, value: null }] })
-            }
-          >
+          <button className="link-btn" onClick={() => onChange([...actions, { type: "set", propId: editable[0].id, value: null }])}>
             + Set a column
           </button>
         )}
-        <button className="link-btn" onClick={() => onChange({ actions: [...a.actions, { type: "notify", message: "{Name}" }] })}>
+        {timers.length > 0 && (
+          <button className="link-btn" onClick={() => onChange([...actions, { type: "timer", propId: timers[0].id, mode: "toggle" }])}>
+            + Start/stop the clock
+          </button>
+        )}
+        <button className="link-btn" onClick={() => onChange([...actions, { type: "notify", message: "{Name}" }])}>
           + Notify me
         </button>
         <button
           className="link-btn"
           onClick={() => {
             const db = otherDatabases()[0];
-            if (!db) return alert("Make another database first.");
+            if (!db) return alert("Make a database first.");
             const link = props.find((p) => p.type === "relation" && p.relation?.databaseId === db.id);
-            onChange({ actions: [...a.actions, { type: "createRow", databaseId: db.id, title: "{Name}", linkVia: link?.id }] });
+            onChange([...actions, { type: "createRow", databaseId: db.id, title: "", linkVia: link?.id }]);
           }}
         >
-          + Add a row to another database
+          + Add a row
         </button>
         {props.some((p) => p.type === "relation") && (
           <button
             className="link-btn"
             onClick={() => {
               const rel = props.find((p) => p.type === "relation")!;
-              const target = useStore.getState().pages[rel.relation?.databaseId ?? ""]?.schema?.properties.find((p) => p.type !== "formula" && p.type !== "rollup");
-              onChange({ actions: [...a.actions, { type: "updateRelated", relationId: rel.id, propId: target?.id ?? "", formula: '""' }] });
+              const target = useStore
+                .getState()
+                .pages[rel.relation?.databaseId ?? ""]?.schema?.properties.find((p) => p.type !== "formula" && p.type !== "rollup");
+              onChange([...actions, { type: "updateRelated", relationId: rel.id, propId: target?.id ?? "", formula: '""' }]);
             }}
           >
             + Change linked rows
           </button>
         )}
       </div>
-      {t.type === "date" && (
-        <p className="muted small auto-note">
-          Dates without a time go off at your{" "}
-          <a className="link" href="#/settings">
-            reminder time in Settings
-          </a>
-          . Only dates after this rule was made set it off.
-        </p>
-      )}
-    </div>
+    </>
   );
 }
 
@@ -387,13 +425,16 @@ const otherDatabases = () =>
 function CreateRowAction({
   act,
   props,
+  hostId,
   onChange,
 }: {
   act: Extract<AutomationAction, { type: "createRow" }>;
   props: Property[];
+  hostId: string;
   onChange: (a: AutomationAction) => void;
 }) {
   const links = props.filter((p) => p.type === "relation" && p.relation?.databaseId === act.databaseId);
+  const templates = templatesOf(useStore.getState().pages, act.databaseId);
   return (
     <>
       <span>add a row to</span>
@@ -402,17 +443,36 @@ function CreateRowAction({
         value={act.databaseId}
         onChange={(e) => {
           const link = props.find((p) => p.type === "relation" && p.relation?.databaseId === e.target.value);
-          onChange({ ...act, databaseId: e.target.value, linkVia: link?.id });
+          onChange({ ...act, databaseId: e.target.value, linkVia: link?.id, templateId: undefined });
         }}
       >
         {otherDatabases().map((d) => (
           <option key={d.id} value={d.id}>
             {displayTitle(d)}
+            {d.id === hostId ? " (this database)" : ""}
           </option>
         ))}
       </select>
+      {templates.length > 0 && (
+        <>
+          <span>from</span>
+          <select className="select sm" value={act.templateId ?? ""} onChange={(e) => onChange({ ...act, templateId: e.target.value || undefined })}>
+            <option value="">a blank page</option>
+            {templates.map((t) => (
+              <option key={t.id} value={t.id}>
+                template: {displayTitle(t)}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
       <span>named</span>
-      <input className="input sm grow" value={act.title} placeholder="{Name}" onChange={(e) => onChange({ ...act, title: e.target.value })} />
+      <input
+        className="input sm grow"
+        value={act.title}
+        placeholder={act.templateId ? "(the template's name)" : "{Name}"}
+        onChange={(e) => onChange({ ...act, title: e.target.value })}
+      />
       <span>linked by</span>
       <select className="select sm" value={act.linkVia ?? ""} onChange={(e) => onChange({ ...act, linkVia: e.target.value || undefined })}>
         <option value="">(not linked)</option>
@@ -422,6 +482,9 @@ function CreateRowAction({
           </option>
         ))}
       </select>
+      <label className="check-label">
+        <input type="checkbox" checked={act.open === true} onChange={(e) => onChange({ ...act, open: e.target.checked || undefined })} /> and open it
+      </label>
     </>
   );
 }

@@ -19,6 +19,7 @@ export function pageMarkdown(id: string): string {
     const t = (b as { type?: string }).type;
     if (t === "drawing") return { type: "paragraph", content: "[Drawing]" };
     if (t === "task") return { type: "paragraph", content: `[Task: ${nb.getPage(String((b as { props: { rowId: string } }).props.rowId))?.title ?? ""}]` };
+    if (t === "button") return { type: "paragraph", content: `[Button: ${String((b as { props: { label?: string } }).props.label ?? "")}]` };
     if (t === "database") return { type: "paragraph", content: `[Database: ${nb.getPage(String((b as { props: { dbId: string } }).props.dbId))?.title ?? ""}]` };
     return b;
   });

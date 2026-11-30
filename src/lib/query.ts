@@ -1,4 +1,6 @@
 // Filtering, sorting and grouping database rows. Pure functions, no React.
+import { filesOf } from "./files.ts";
+import { isTemplateRow } from "./rowTemplates.ts";
 import type {
   DatabaseSchema,
   Filter,
@@ -29,6 +31,8 @@ function findProp(schema: DatabaseSchema, id: string): Property | undefined {
 /** The words a value shows on screen, used for "contains" filters and text sorting. */
 export function displayText(prop: Property | undefined, v: PropertyValue): string {
   if (v === null || v === undefined) return "";
+  if (prop?.type === "files") return filesOf(v).map((f) => f.name).join(", ");
+  if (prop?.type === "button") return "";
   if (prop?.options) {
     const ids = Array.isArray(v) ? v : [String(v)];
     return ids
@@ -63,7 +67,7 @@ export function resolveValue(raw: string, prop: Property | undefined, ctx?: Quer
   if (prop?.options) return prop.options.find((o) => o.name.toLowerCase() === text.toLowerCase())?.id ?? "\u0000none";
   if (prop?.type === "relation" && ctx?.pages) {
     const hit = Object.values(ctx.pages).find(
-      (p) => p.parentId === prop.relation?.databaseId && !p.trashedAt && p.title.trim().toLowerCase() === text.toLowerCase(),
+      (p) => p.parentId === prop.relation?.databaseId && !p.trashedAt && !isTemplateRow(p) && p.title.trim().toLowerCase() === text.toLowerCase(),
     );
     return hit?.id ?? "\u0000none";
   }
@@ -210,7 +214,7 @@ export function upcoming(pages: PageMeta[], days = 7, now = today()): DueItem[] 
   const horizon = addDays(now, days);
   const items: DueItem[] = [];
   for (const row of pages) {
-    if (row.trashedAt || !row.parentId) continue;
+    if (row.trashedAt || !row.parentId || isTemplateRow(row)) continue;
     const db = byId.get(row.parentId);
     if (!db || db.kind !== "database" || !db.schema || db.trashedAt) continue;
     if (!hasDoneMarker(db.schema) || isDone(row, db.schema)) continue;

@@ -1,12 +1,17 @@
 import { useState } from "react";
-import { ArrowUpRight, ChevronRight, Copy, Plus, Trash2 } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, Plus, Trash2 } from "lucide-react";
 import { duplicate } from "../components/duplicate.ts";
-import type { PageMeta, Property, View } from "../lib/types.ts";
+import type { PageMeta, Property, PropertyValue, RollupFn, View } from "../lib/types.ts";
+import { summariesFor, summarize } from "../lib/compute.ts";
+import { effectiveType } from "../lib/formula.ts";
+import { formatDate } from "../lib/dates.ts";
+import { formatDuration } from "../components/RelationValue.tsx";
+import { Popover, usePopover } from "../components/Popover.tsx";
 import { isDone, ruleColor } from "../lib/query.ts";
 import { tint } from "../lib/palette.ts";
 import { repeatKey } from "../lib/recurrence.ts";
 import { remindKey } from "../lib/automations.ts";
-import { timerProps } from "../components/RelationValue.tsx";
+import { buttonProps, timerProps } from "../components/RelationValue.tsx";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
 import { pageHref } from "../lib/router.ts";
 import { useStore } from "../store.ts";
@@ -219,6 +224,7 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                     warnOverdue={!isDone(r, schema)}
                     multiline={view.wrap}
                     {...(p.type === "timer" && !combined ? timerProps(r.id, p) : {})}
+                    {...(p.type === "button" && !combined ? buttonProps(r.id, p) : {})}
                     {...(p.type === "date" && !combined
                       ? {
                           repeat: r.props[repeatKey(p.id)],
@@ -234,6 +240,34 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
             </tr>
           ))}
         </tbody>
+        <tfoot>
+          <tr className="calc-row">
+            {view.rowNumbers && <td className="col-num" />}
+            {titleHidden ? (
+              !dbApi.simple && <td className="col-open" />
+            ) : (
+              <CalcCell
+                kind="text"
+                fn={view.calculations?.title}
+                values={rows.map((r) => r.title)}
+                readOnly={locked}
+                onPick={(fn) => setSchema(updateView(schema, view.id, { calculations: withCalc(view, "title", fn) }))}
+              />
+            )}
+            {visible.map((p) => (
+              <CalcCell
+                key={p.id}
+                kind={p.type === "timer" ? "timer" : effectiveType(p)}
+                fn={view.calculations?.[p.id]}
+                values={rows.map((r) => r.props[p.id] ?? null)}
+                prop={p}
+                readOnly={locked}
+                onPick={(fn) => setSchema(updateView(schema, view.id, { calculations: withCalc(view, p.id, fn) }))}
+              />
+            ))}
+            <td />
+          </tr>
+        </tfoot>
       </table>
       <button
         className="add-row"
@@ -260,6 +294,115 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
         />
       )}
     </div>
+  );
+}
+
+const CALC_SHORT: Record<RollupFn, string> = {
+  show: "Show",
+  count: "Count",
+  count_values: "Values",
+  count_empty: "Empty",
+  count_unique: "Unique",
+  percent_empty: "Empty",
+  percent_not_empty: "Not empty",
+  sum: "Sum",
+  average: "Average",
+  median: "Median",
+  min: "Min",
+  max: "Max",
+  range: "Range",
+  variance: "Variance",
+  stdev: "Std dev",
+  earliest: "Earliest",
+  latest: "Latest",
+  date_range: "Date range",
+  checked: "Checked",
+  unchecked: "Unchecked",
+  percent_checked: "Checked",
+};
+const CALC_LONG: Partial<Record<RollupFn, string>> = {
+  count: "Count all",
+  count_values: "Count values",
+  count_empty: "Count empty",
+  count_unique: "Count unique values",
+  percent_empty: "Percent empty",
+  percent_not_empty: "Percent not empty",
+  range: "Range (max − min)",
+  variance: "Variance (sample)",
+  stdev: "Standard deviation (sample)",
+  date_range: "Date range (days)",
+  percent_checked: "Percent checked",
+};
+
+function withCalc(view: View, id: string, fn: RollupFn | null) {
+  const next = { ...view.calculations };
+  if (fn) next[id] = fn;
+  else delete next[id];
+  return next;
+}
+
+/** How a column summary reads: "Sum 1,250", "Earliest Dec 3", "Checked 40%". */
+export function showCalc(fn: RollupFn, v: PropertyValue, kind: string): string {
+  if (v === null || v === undefined || v === "") return "–";
+  if (fn.startsWith("percent")) return `${v}%`;
+  if ((fn === "earliest" || fn === "latest") && typeof v === "string") return formatDate(v);
+  if (fn === "date_range") return `${v} day${v === 1 ? "" : "s"}`;
+  if (kind === "timer" && typeof v === "number" && !fn.startsWith("count") && fn !== "variance") return formatDuration(v);
+  return typeof v === "number" ? v.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(v);
+}
+
+/** One cell of the table's bottom row: pick a summary for the column (sum, average, …). */
+function CalcCell({
+  kind,
+  fn,
+  values,
+  prop,
+  readOnly,
+  onPick,
+}: {
+  kind: string;
+  fn: RollupFn | undefined;
+  values: PropertyValue[];
+  prop?: Property;
+  readOnly?: boolean;
+  onPick: (fn: RollupFn | null) => void;
+}) {
+  const pop = usePopover();
+  const choices = summariesFor(kind);
+  const result = fn ? summarize(fn, values, prop ?? null) : null;
+  return (
+    <td className={`calc-cell ${fn ? "set" : ""}`}>
+      <button className="calc-btn" disabled={readOnly} onClick={(e) => pop.toggle(e.currentTarget)}>
+        {fn ? (
+          <>
+            <span className="calc-label">{CALC_SHORT[fn]}</span> {showCalc(fn, result, kind)}
+          </>
+        ) : (
+          <span className="calc-empty">
+            Calculate <ChevronDown size={12} />
+          </span>
+        )}
+      </button>
+      {pop.anchor && (
+        <Popover anchor={pop.anchor} onClose={pop.close} width={230}>
+          <div className="menu-list">
+            {[null, ...choices].map((c) => (
+              <button
+                key={c ?? "none"}
+                className="menu-item"
+                onClick={() => {
+                  onPick(c);
+                  pop.close();
+                }}
+              >
+                <span className="menu-label">{c ? (CALC_LONG[c] ?? CALC_SHORT[c]) : "None"}</span>
+                {(fn ?? null) === c && <Check size={13} />}
+              </button>
+            ))}
+          </div>
+        </Popover>
+      )}
+    </td>
   );
 }
 

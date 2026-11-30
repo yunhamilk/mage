@@ -2,7 +2,7 @@
 // A combined view (schema.sources) looks the same to the screens, but its rows come from other
 // databases and every change is passed on to the row's own database.
 import { useMemo } from "react";
-import { useStore } from "../store.ts";
+import { createFromTemplate, useStore } from "../store.ts";
 import type { DatabaseSchema, PageMeta, PropertyValue, SelectOption } from "../lib/types.ts";
 import { nextColor } from "../lib/schemaOps.ts";
 import { newId } from "../lib/templates.ts";
@@ -33,15 +33,22 @@ function addOptionTo(dbId: string, propId: string, name: string): SelectOption {
 }
 
 /** Makes a row in a real database. New rows start with the default status, like Notion. */
-export const createRowIn = (dbId: string, props: Record<string, PropertyValue>, title: string) => createRow(dbId, props, title);
-function createRow(dbId: string, props: Record<string, PropertyValue>, title: string) {
+export const createRowIn = (dbId: string, props: Record<string, PropertyValue>, title: string, templateId?: string | null) =>
+  createRow(dbId, props, title, templateId);
+/**
+ * `templateId`: start from this template; null for a blank row; left out = the database's default
+ * template (if it has one).
+ */
+function createRow(dbId: string, props: Record<string, PropertyValue>, title: string, templateId?: string | null) {
+  const t = templateId === undefined ? schemaOf(dbId).defaultTemplate : templateId;
+  const fromT = t ? get().pages[t]?.props ?? {} : {};
   const withDefaults = { ...props };
   for (const p of schemaOf(dbId).properties) {
-    if (p.type === "status" && !(p.id in withDefaults) && p.options?.length) {
+    if (p.type === "status" && !(p.id in withDefaults) && !(p.id in fromT) && p.options?.length) {
       withDefaults[p.id] = (p.options.find((o) => o.group === "todo") ?? p.options[0]).id;
     }
   }
-  return get().create({ parentId: dbId, title, props: withDefaults });
+  return createFromTemplate(dbId, templateId, withDefaults, title);
 }
 
 export function useDatabase(dbId: string) {
@@ -70,7 +77,8 @@ export function useDatabase(dbId: string) {
             get().update(rowId, { props: { ...row.props, [propId]: value } });
         },
         addOption: (propId: string, name: string) => addOptionTo(dbId, propId, name),
-        addRow: (props: Record<string, PropertyValue> = {}, title = "") => createRow(dbId, props, title),
+        addRow: (props: Record<string, PropertyValue> = {}, title = "", templateId?: string | null) =>
+          createRow(dbId, props, title, templateId),
       };
     }
 
@@ -106,7 +114,7 @@ export function useDatabase(dbId: string) {
       addOption(propId: string, name: string): SelectOption {
         return { id: `${propId}|${name.trim().toLowerCase()}`, name, color: "gray" };
       },
-      addRow(props: Record<string, PropertyValue> = {}, title = "") {
+      addRow(props: Record<string, PropertyValue> = {}, title = "", _templateId?: string | null) {
         const c = current();
         const target =
           (typeof props[SOURCE] === "string" && c.sources.find((s) => s.id === props[SOURCE])) ||

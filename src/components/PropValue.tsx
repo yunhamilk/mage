@@ -5,6 +5,7 @@ import { REMIND_OPTIONS } from "../lib/automations.ts";
 import { REPEAT_LABELS, type Repeat as RepeatKind } from "../lib/recurrence.ts";
 import { chipStyle } from "../lib/palette.ts";
 import { RelationValue, RollupValue, TimerValue } from "./RelationValue.tsx";
+import { FilesValue } from "./FilesValue.tsx";
 import type { Property, PropertyValue, SelectOption } from "../lib/types.ts";
 import { addDays, formatDate, relativeDay, dayOf, timeOf, today } from "../lib/dates.ts";
 import { Popover, usePopover } from "./Popover.tsx";
@@ -30,6 +31,8 @@ interface Props {
   /** Date columns: minutes before the date to remind you (null = no reminder). */
   remind?: PropertyValue;
   onRemind?: (minutes: number | null) => void;
+  /** Button columns: run the button's steps on this row. */
+  onButton?: () => void;
 }
 
 export function Chip({ option, onRemove }: { option: SelectOption; onRemove?: () => void }) {
@@ -95,6 +98,26 @@ export function PropValue(props: Props) {
           onChange={(total, since) => props.onTimer?.(total, since)}
         />
       );
+    case "files":
+      return <FilesValue value={value} onChange={onChange} variant={variant} />;
+    case "button": {
+      const steps = prop.button?.actions.length ?? 0;
+      return (
+        <span className={`button-value ${variant}`}>
+          <button
+            className="cell-button"
+            disabled={!props.onButton || !steps}
+            title={steps ? undefined : "Set up what this button does in the column's menu"}
+            onClick={(e) => {
+              e.stopPropagation();
+              props.onButton?.();
+            }}
+          >
+            {prop.button?.label || prop.name}
+          </button>
+        </span>
+      );
+    }
   }
 }
 

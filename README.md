@@ -93,7 +93,18 @@ it instead* on the welcome screen and choose the .zip.
 - **Synced filters**: "this page" (a database inside a page shows only rows linked to it) and
   shared values that update every view at once
 - **Duplicate** without "copy of", **offline mode** (never connects to the internet)
-- **Trash** with restore, light/dark mode, page font, full width, `⌘\` toggles the sidebar
+- **Files & media** column: photos, scans, PDFs or any file (drop them on a cell); click one to view it
+- **Column totals**: under each table column choose sum, average, median, min, max, range, variance,
+  standard deviation, counts, percentages, earliest/latest date
+- **Database templates**: *New ▾* → *New template*; new rows start with its properties and content
+  (`{today}` in its name becomes the date); star one to use it for every new row
+- **Buttons**: a *Button* column runs steps on its row (start/stop a time tracking clock, set columns,
+  add a page from a template, notify); `/button` in any page adds a page to a database from a template
+- **Formulas across relations**: `prop("Tasks").filter(current.prop("Done")).map(current.prop("Hours")).sum()`,
+  plus `sum`, `average`, `median`, `variance`, `stdev`, `first`, `join`, `unique`…
+- **Trash** with restore, light/dark mode, page font, `⌘\` toggles the sidebar
+- **Full width** by default (Settings or each page's ••• can switch it); the desktop app opens filling
+  the screen and remembers its size
 
 ## Sync between devices (optional, free)
 

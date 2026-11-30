@@ -4,6 +4,8 @@ import {
   CircleChevronDown,
   Hash,
   Link,
+  MousePointerClick,
+  Paperclip,
   Sigma,
   ArrowUpRight,
   Search,
@@ -44,5 +46,9 @@ export function PropIcon({ type, size = 14 }: { type: PropertyType | "title"; si
       return <Search {...p} />;
     case "timer":
       return <Timer {...p} />;
+    case "files":
+      return <Paperclip {...p} />;
+    case "button":
+      return <MousePointerClick {...p} />;
   }
 }

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, Ellipsis, FileDown, FileText, History, Lock, LockOpen, MoveHorizontal, Network, Plus, Smile, Trash2 } from "lucide-react";
+import { isTemplateRow } from "../lib/rowTemplates.ts";
+import type { PageMeta } from "../lib/types.ts";
+import { Copy, Ellipsis, FileDown, FileText, History, LayoutTemplate, Lock, LockOpen, MoveHorizontal, Network, Plus, Smile, Trash2 } from "lucide-react";
 import { ancestors, displayTitle, isRow, sidebarChildren, useStore } from "../store.ts";
 import { PageIcon } from "../components/PageIcon.tsx";
 import { isDone } from "../lib/query.ts";
@@ -7,7 +9,7 @@ import { repeatKey } from "../lib/recurrence.ts";
 import { remindKey } from "../lib/automations.ts";
 import { effectiveType } from "../lib/formula.ts";
 import { AddToCalendar } from "../components/AddToCalendar.tsx";
-import { timerProps } from "../components/RelationValue.tsx";
+import { buttonProps, timerProps } from "../components/RelationValue.tsx";
 import { newProperty } from "../lib/schemaOps.ts";
 import { navigate, pageHref } from "../lib/router.ts";
 import { IconPicker } from "../components/IconPicker.tsx";
@@ -23,6 +25,30 @@ import { duplicate } from "../components/duplicate.ts";
 import { pageMarkdown, printToPdf } from "../components/exportAll.ts";
 import { download, fileName } from "../lib/exporters.ts";
 import { notebook } from "../engine/workspace.ts";
+
+/** Shown on a database template while you edit it. */
+function TemplateBanner({ page, db }: { page: PageMeta; db: PageMeta }) {
+  const isDefault = db.schema?.defaultTemplate === page.id;
+  const setDefault = (on: boolean) => {
+    const s = useStore.getState().pages[db.id]?.schema;
+    if (s) useStore.getState().update(db.id, { schema: { ...s, defaultTemplate: on ? page.id : undefined } });
+  };
+  return (
+    <div className="template-banner">
+      <LayoutTemplate size={16} />
+      <span className="grow">
+        You're editing a template for <a href={pageHref(db.id)}>{displayTitle(db)}</a>. New rows made from it start with its
+        properties, icon and content. Put <code>{"{today}"}</code> in its name for today's date.
+      </span>
+      <label className="check-label">
+        <input type="checkbox" checked={isDefault} onChange={(e) => setDefault(e.target.checked)} /> Use for every new row
+      </label>
+      <a className="btn sm" href={pageHref(db.id)}>
+        Done
+      </a>
+    </div>
+  );
+}
 
 export function PageView({ id }: { id: string }) {
   const pages = useStore((s) => s.pages);
@@ -49,7 +75,8 @@ export function PageView({ id }: { id: string }) {
   // Databases already shown in the page don't need listing again at the bottom.
   const children = page.kind === "page" ? sidebarChildren(pages, id).filter((c) => !(c.kind === "database" && shownInline.has(c.id))) : [];
   const locked = page.locked === true;
-  const fullByDefault = notebook().getSetting<boolean>("layout.fullWidth") === true;
+  // Pages use the whole window unless you turn that off (Settings, or per page).
+  const fullByDefault = notebook().getSetting<boolean>("layout.fullWidth") !== false;
   const wide = page.kind === "database" || (page.fullWidth ?? fullByDefault);
   const linkedFrom = notebook()
     .backlinks(id)
@@ -172,6 +199,7 @@ export function PageView({ id }: { id: string }) {
       </header>
 
       <div className={`page-body ${wide ? "wide" : ""}`}>
+        {isTemplateRow(page) && page.parentId && pages[page.parentId] && <TemplateBanner page={page} db={pages[page.parentId]} />}
         <div className="page-head">
           {page.icon ? (
             <button className="page-icon" disabled={locked} onClick={(e) => iconPop.open(e.currentTarget)}>
@@ -193,7 +221,7 @@ export function PageView({ id }: { id: string }) {
             key={id}
             value={page.title}
             onChange={(title) => update(id, { title })}
-            placeholder={page.kind === "database" ? "Untitled database" : "Untitled"}
+            placeholder={page.kind === "database" ? "Untitled database" : isTemplateRow(page) ? "Template name" : "Untitled"}
             readOnly={locked}
           />
         </div>
@@ -313,6 +341,7 @@ function RowProperties({ rowId, dbId, readOnly }: { rowId: string; dbId: string;
               variant="panel"
               warnOverdue={!isDone(row, schema)}
               {...(p.type === "timer" ? timerProps(rowId, p) : {})}
+              {...(p.type === "button" ? buttonProps(rowId, p) : {})}
               {...(p.type === "date"
                 ? {
                     repeat: row.props[repeatKey(p.id)],

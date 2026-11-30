@@ -37,6 +37,8 @@ export const TYPE_LABELS: Record<PropertyType, string> = {
   relation: "Relation",
   rollup: "Rollup",
   timer: "Time tracking",
+  files: "Files & media",
+  button: "Button",
 };
 
 export const hasOptions = (t: PropertyType) =>
@@ -110,8 +112,9 @@ export function changeType(
   const values = new Map<string, PropertyValue>();
   const next: Property = { id: prop.id, name: prop.name, type };
   // Calculated and linked columns start empty; switching to one clears what was typed in.
-  if (type === "formula" || type === "relation" || type === "rollup" || type === "timer") {
+  if (["formula", "relation", "rollup", "timer", "files", "button"].includes(type)) {
     if (type === "formula") next.formula = "";
+    if (type === "button") next.button = { label: prop.name, actions: [] };
     for (const r of rows) values.set(r.id, null);
     return { prop: next, values };
   }

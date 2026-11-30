@@ -11,7 +11,7 @@ export function Trash() {
     .sort((a, b) => (b.trashedAt ?? "").localeCompare(a.trashedAt ?? ""));
 
   return (
-    <div className="simple-page">
+    <div className="simple-page trash-page">
       <h1>Trash</h1>
       <p className="muted">Pages stay here until you delete them forever.</p>
       {items.length ? (

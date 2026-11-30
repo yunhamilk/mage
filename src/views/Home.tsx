@@ -49,58 +49,60 @@ export function Home() {
         {new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
       </p>
 
-      <section className="home-section">
-        <h2>Today's calendar</h2>
-        {!connected ? (
-          <p className="muted">
-            <a className="link" href="#/settings">Connect a calendar</a> to see your events here.
-          </p>
-        ) : error ? (
-          <p className="muted">{error}</p>
-        ) : todays.length ? (
-          <ul className="home-list">
-            {todays.map((e) => (
-              <li key={e.id}>
-                <a className="home-item" href={e.link} target="_blank" rel="noreferrer">
-                  <span className="cal-dot" style={{ background: e.color }} />
-                  <span className="home-when">{eventTime(e) ?? "All day"}</span>
-                  <span className="home-name">{e.title}</span>
-                  <CalendarDays size={14} className="muted" />
-                </a>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">Nothing on your calendar today.</p>
-        )}
-      </section>
+      <div className="home-columns">
+        <section className="home-section">
+          <h2>Today's calendar</h2>
+          {!connected ? (
+            <p className="muted">
+              <a className="link" href="#/settings">Connect a calendar</a> to see your events here.
+            </p>
+          ) : error ? (
+            <p className="muted">{error}</p>
+          ) : todays.length ? (
+            <ul className="home-list">
+              {todays.map((e) => (
+                <li key={e.id}>
+                  <a className="home-item" href={e.link} target="_blank" rel="noreferrer">
+                    <span className="cal-dot" style={{ background: e.color }} />
+                    <span className="home-when">{eventTime(e) ?? "All day"}</span>
+                    <span className="home-name">{e.title}</span>
+                    <CalendarDays size={14} className="muted" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">Nothing on your calendar today.</p>
+          )}
+        </section>
 
-      <section className="home-section">
-        <h2>Due soon</h2>
-        {due.length ? (
-          <ul className="home-list">
-            {due.map(({ row, database, date }) => (
-              <li key={row.id} className="home-item">
-                <input
-                  type="checkbox"
-                  className="checkbox"
-                  title="Mark as done"
-                  onChange={() => markDone(row, database.schema!)}
-                />
-                <span className={`home-when ${dayOf(date) < t ? "overdue" : ""}`}>{relativeDay(date, t)}</span>
-                <a className="home-name" href={pageHref(row.id)}>
-                  {displayTitle(row)}
-                </a>
-                <a className="home-db" href={pageHref(database.id)}>
-                  <PageIcon page={database} /> {displayTitle(database)}
-                </a>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">Nothing due in the next 7 days.</p>
-        )}
-      </section>
+        <section className="home-section">
+          <h2>Due soon</h2>
+          {due.length ? (
+            <ul className="home-list">
+              {due.map(({ row, database, date }) => (
+                <li key={row.id} className="home-item">
+                  <input
+                    type="checkbox"
+                    className="checkbox"
+                    title="Mark as done"
+                    onChange={() => markDone(row, database.schema!)}
+                  />
+                  <span className={`home-when ${dayOf(date) < t ? "overdue" : ""}`}>{relativeDay(date, t)}</span>
+                  <a className="home-name" href={pageHref(row.id)}>
+                    {displayTitle(row)}
+                  </a>
+                  <a className="home-db" href={pageHref(database.id)}>
+                    <PageIcon page={database} /> {displayTitle(database)}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">Nothing due in the next 7 days.</p>
+          )}
+        </section>
+      </div>
 
       <section className="home-section">
         <h2>Recently edited</h2>

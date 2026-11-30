@@ -154,12 +154,12 @@ export function runActions(
 ): {
   props: Record<string, PropertyValue>;
   messages: string[];
-  creates: { databaseId: string; title: string; linkVia?: string }[];
+  creates: { databaseId: string; title: string; linkVia?: string; templateId?: string; open?: boolean }[];
   related: { relationId: string; propId: string; formula: string }[];
 } {
   const props: Record<string, PropertyValue> = {};
   const messages: string[] = [];
-  const creates: { databaseId: string; title: string; linkVia?: string }[] = [];
+  const creates: { databaseId: string; title: string; linkVia?: string; templateId?: string; open?: boolean }[] = [];
   const related: { relationId: string; propId: string; formula: string }[] = [];
   let current = row;
   for (const act of a.actions) {
@@ -168,7 +168,28 @@ export function runActions(
       continue;
     }
     if (act.type === "createRow") {
-      creates.push({ databaseId: act.databaseId, title: fillIn(act.title || "{Name}", current, schema), linkVia: act.linkVia });
+      creates.push({
+        databaseId: act.databaseId,
+        // A template's own name is used when the title is left blank.
+        title: act.title ? fillIn(act.title, current, schema) : act.templateId ? "" : fillIn("{Name}", current, schema),
+        linkVia: act.linkVia,
+        templateId: act.templateId,
+        open: act.open,
+      });
+      continue;
+    }
+    if (act.type === "timer") {
+      const total = typeof current.props[act.propId] === "number" ? (current.props[act.propId] as number) : 0;
+      const sinceKey = `${act.propId}:since`;
+      const since = current.props[sinceKey];
+      const running = typeof since === "string" && since ? Date.parse(since) : null;
+      const change: Record<string, PropertyValue> = {};
+      if (running && act.mode !== "start") {
+        change[act.propId] = Math.round(total + Math.max(0, now.getTime() - running) / 1000);
+        change[sinceKey] = null;
+      } else if (!running && act.mode !== "stop") change[sinceKey] = now.toISOString();
+      Object.assign(props, change);
+      current = { ...current, props: { ...current.props, ...change } };
       continue;
     }
     if (act.type === "updateRelated") {

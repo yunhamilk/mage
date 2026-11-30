@@ -89,3 +89,19 @@ describe("reminders and date automations", () => {
     expect(dueNow(pages, triggerAt("2026-12-11", 120), {})).toEqual([]);
   });
 });
+
+describe("buttons: start/stop the clock", () => {
+  const timerAuto = (mode: "toggle" | "start" | "stop") => auto({ type: "created" }, [{ type: "timer", propId: "t", mode }]);
+  it("starts a stopped clock and adds the time when it stops", () => {
+    const start = new Date("2026-11-29T10:00:00Z");
+    const on = runActions(timerAuto("toggle"), row({ t: 60 }), schema, () => "", start);
+    expect(on.props).toEqual({ "t:since": "2026-11-29T10:00:00.000Z" });
+    const off = runActions(timerAuto("toggle"), row({ t: 60, "t:since": "2026-11-29T10:00:00.000Z" }), schema, () => "", new Date("2026-11-29T10:30:00Z"));
+    expect(off.props).toEqual({ t: 60 + 30 * 60, "t:since": null });
+  });
+  it("start and stop only do their one thing", () => {
+    const running = row({ t: 0, "t:since": "2026-11-29T10:00:00.000Z" });
+    expect(runActions(timerAuto("start"), running, schema, () => "").props).toEqual({});
+    expect(runActions(timerAuto("stop"), row({ t: 5 }), schema, () => "").props).toEqual({});
+  });
+});
