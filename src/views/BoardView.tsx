@@ -68,6 +68,10 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
           <div
             key={key}
             className={`board-col ${dragOver === key ? "drag-over" : ""}`}
+            // A block dropped here (see blockDrag.ts) becomes a new row in this column.
+            data-group-prop={groupProp.id}
+            data-group-value={g.option?.id ?? ""}
+            data-group-kind={groupProp.type}
             onDragOver={(e) => {
               e.preventDefault();
               setDragOver(key);
@@ -112,6 +116,7 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
             {g.rows.map((r) => (
               <div
                 key={r.id}
+                data-row-id={r.id}
                 className={`card ${dropAt?.id === r.id && dragOver === key ? `drop-${dropAt.side}` : ""}`}
                 onDragOver={(e) => {
                   const box = e.currentTarget.getBoundingClientRect();

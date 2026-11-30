@@ -67,6 +67,7 @@ it instead* on the welcome screen and choose the .zip.
 - **Page links**: type `@` to link to another page (or make a new one). Pages show what links to them.
 - **Graph**: a map of all your pages and how they connect (sidebar → *Graph*), like Obsidian
 - **Drawing**: `/draw` opens a GoodNotes-style drawing window: pen and highlighter with a size slider and any color (hex picker, recent colors), eraser, pictures (button, paste or drop; move and resize), undo/redo, and the sheet grows as you draw. In the page it shows as a small preview box to click; right-click (two-finger click) → *Show full drawing*
+- **Drag blocks into databases**: drag any block by its ⠿ handle onto a database in the page: onto a Files & media cell (pictures, videos, audio, files), a row or card (it moves into that row's page), a board column (a new row in that column), or anywhere else on the database (a new row). Gallery cards show a moved drawing as their cover
 - **Google Sheets**: `/google sheet` shows a sheet in Google's editor right in the page (editable while signed in to Google in that browser; resizable, menus on or off); `/sheets cell` shows one cell's value in your text and refreshes it every minute (sheets shared as "Anyone with the link", also in the desktop app; private sheets after Settings → Google Sheets → Connect, website only)
 - **Combined views**: + → *Combined view* shows rows from several databases together, with
   matching columns merged (e.g. every task from every list on one calendar). Edits go back to

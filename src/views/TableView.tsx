@@ -377,7 +377,7 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
               </td>
               )}
               {visible.map((p) => (
-                <td key={p.id} className={`cell-${p.type}`}>
+                <td key={p.id} className={`cell-${p.type}`} data-files-prop={p.type === "files" ? p.id : undefined}>
                   <PropValue
                     prop={p}
                     value={r.props[p.id] ?? null}

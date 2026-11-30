@@ -17,7 +17,7 @@ import {
   insertOrUpdateBlockForSlashMenu,
   type PartialBlock,
 } from "@blocknote/core";
-import { SuggestionMenu } from "@blocknote/core/extensions";
+import { SideMenuExtension, SuggestionMenu } from "@blocknote/core/extensions";
 import "@blocknote/core/fonts/inter.css";
 import "@blocknote/mantine/style.css";
 import { CircleCheck, FileSpreadsheet, FileText, Link2, ListChecks, MousePointerClick, PenTool, Plus, Sigma, Table2, TableProperties } from "lucide-react";
@@ -32,6 +32,7 @@ import { SheetBlock, SheetCellInline } from "./blocks/Sheet.tsx";
 import { TEMPLATES } from "../lib/templates.ts";
 import { createRowIn } from "./useDatabase.ts";
 import { setEditorPage } from "./editorPage.ts";
+import { endBlockDrag, startBlockDrag } from "./blockDrag.ts";
 
 const schema = BlockNoteSchema.create({
   blockSpecs: {
@@ -74,6 +75,26 @@ function EditorInner({ pageId, initial, readOnly }: { pageId: string; initial: u
   });
 
   setEditorPage(editor, pageId);
+
+  // Dragging a block by its ⠿ handle: remember which blocks, so a database can take them
+  // (components/blockDrag.ts). Several selected blocks move together.
+  useEffect(() => {
+    const onStart = (e: DragEvent) => {
+      if (!(e.target as Element | null)?.closest?.(".bn-side-menu")) return;
+      const block = editor.getExtension(SideMenuExtension)?.store.state?.block;
+      if (!block) return;
+      const chosen = editor.getSelection()?.blocks ?? [];
+      const ids = chosen.length > 1 && chosen.some((b) => b.id === block.id) ? chosen.map((b) => b.id) : [block.id];
+      startBlockDrag({ editor, ids, pageId });
+    };
+    const onEnd = () => endBlockDrag();
+    document.addEventListener("dragstart", onStart, true);
+    document.addEventListener("dragend", onEnd, true);
+    return () => {
+      document.removeEventListener("dragstart", onStart, true);
+      document.removeEventListener("dragend", onEnd, true);
+    };
+  }, [editor, pageId]);
   // Save a moment after you stop typing, and right away when leaving the page.
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirty = useRef(false);

@@ -12,12 +12,24 @@ import { Chip, PropValue } from "../components/PropValue.tsx";
 import type { DatabaseApi } from "../components/useDatabase.ts";
 import { prefillFromFilters } from "./TableView.tsx";
 import { buttonProps, timerProps } from "../components/RelationValue.tsx";
+import { contentBounds, parseImages, parseStrokes, type DrawingDoc } from "../lib/drawing.ts";
+import { DrawingLayers } from "../components/DrawingEditor.tsx";
 
-/** The first image in a page body, if any. */
-function firstImage(content: unknown[]): string | null {
-  for (const b of content as { type?: string; props?: { url?: string }; children?: unknown[] }[]) {
-    if (b?.type === "image" && b.props?.url) return b.props.url;
-    const inner = b?.children?.length ? firstImage(b.children) : null;
+type Cover = { url: string } | { drawing: DrawingDoc };
+
+/** The first picture (or drawing) in a page body, if any. */
+function firstCover(content: unknown[]): Cover | null {
+  for (const b of content as { type?: string; props?: Record<string, unknown>; children?: unknown[] }[]) {
+    if (b?.type === "image" && typeof b.props?.url === "string" && b.props.url) return { url: b.props.url };
+    if (b?.type === "drawing") {
+      const drawing = {
+        strokes: parseStrokes(String(b.props?.strokes ?? "[]")),
+        images: parseImages(String(b.props?.images ?? "[]")),
+        height: Number(b.props?.height) || 300,
+      };
+      if (drawing.strokes.length || drawing.images.length) return { drawing };
+    }
+    const inner = b?.children?.length ? firstCover(b.children) : null;
     if (inner) return inner;
   }
   return null;
@@ -25,7 +37,8 @@ function firstImage(content: unknown[]): string | null {
 
 function Preview({ row }: { row: PageMeta }) {
   const nb = notebook();
-  const url = firstImage(nb.getContent(row.id) ?? []);
+  const cover = firstCover(nb.getContent(row.id) ?? []);
+  const url = cover && "url" in cover ? cover.url : null;
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -35,6 +48,16 @@ function Preview({ row }: { row: PageMeta }) {
     };
   }, [url]);
   if (url) return <div className="card-preview image">{src && <img src={src} alt="" loading="lazy" />}</div>;
+  if (cover && "drawing" in cover) {
+    const b = contentBounds(cover.drawing)!;
+    return (
+      <div className="card-preview drawing">
+        <svg viewBox={`${b.x - 12} ${b.y - 12} ${b.w + 24} ${b.h + 24}`} preserveAspectRatio="xMidYMid meet">
+          <DrawingLayers doc={cover.drawing} />
+        </svg>
+      </div>
+    );
+  }
   const text = nb.textOf(row.id).trim();
   // Nothing to preview: leave the card compact instead of showing an empty box.
   if (!text) return null;
@@ -53,6 +76,7 @@ function Card({ row, view, dbApi, props }: { row: PageMeta; view: View; dbApi: D
   });
   return (
     <div
+      data-row-id={row.id}
       className={`gcard ${view.detailsOnHover ? "hover-details" : ""}`}
       style={ruleColor(row, view.colorRules, schema) ? { background: tint(ruleColor(row, view.colorRules, schema)!) } : undefined}
       onClick={() => dbApi.open(row.id)}

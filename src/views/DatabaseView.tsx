@@ -26,9 +26,10 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { DatabaseSchema, Filter, FilterOp, PageMeta, Property, View, ViewType } from "../lib/types.ts";
+import type { DatabaseSchema, Filter, FilterOp, PageMeta, Property, PropertyValue, View, ViewType } from "../lib/types.ts";
 import { PAGE_REF, TITLE, VAR_PREFIX, queryRows, type QueryContext } from "../lib/query.ts";
 import { removeProperty, splitViews, updateView } from "../lib/schemaOps.ts";
+import { allFiles, useBlockDragging, useBlockDropZone } from "../components/blockDrag.ts";
 import { makeView, newId } from "../lib/templates.ts";
 import { today } from "../lib/dates.ts";
 import { effectiveType } from "../lib/formula.ts";
@@ -137,8 +138,33 @@ export function DatabaseView({
     writeView(viewSlot, id);
   };
 
+  // Blocks dragged from a page (⠿) can be dropped on this database: on a Files & media cell, a row or
+  // card (into its page), a board column (a new row in that column), or anywhere else (a new row).
+  const blockDragging = useBlockDragging();
+  const dropZone = useBlockDropZone((under, d) => {
+    const root = under.closest<HTMLElement>(".database");
+    const rowEl = under.closest<HTMLElement>("[data-row-id]");
+    const filesEl = under.closest<HTMLElement>("[data-files-prop]");
+    if (rowEl && filesEl && rowEl.contains(filesEl) && allFiles(d))
+      return { target: { kind: "files", rowId: rowEl.dataset.rowId!, propId: filesEl.dataset.filesProp! }, el: filesEl };
+    if (rowEl) return { target: { kind: "row", rowId: rowEl.dataset.rowId! }, el: rowEl };
+    if (dbApi.combined || !root) return null;
+    const col = under.closest<HTMLElement>("[data-group-prop]");
+    const groupProps: Record<string, PropertyValue> = {};
+    if (col) {
+      const v = col.dataset.groupValue || "";
+      groupProps[col.dataset.groupProp!] = col.dataset.groupKind === "relation" ? (v ? [v] : []) : v || null;
+    }
+    return {
+      target: { kind: "new", dbId, props: { ...(view ? prefillFromFilters(view, contextPageId) : {}), ...groupProps } },
+      el: col ?? root,
+      label: "Drop to add as a new row",
+    };
+  });
+
   if (!view) return null;
   const setView = (patch: Partial<View>) => setSchema(updateView(schema, view.id, patch));
+
 
   if (dbApi.combined && (choosing || !dbApi.sources.length)) {
     return (
@@ -159,7 +185,7 @@ export function DatabaseView({
   }
 
   return (
-    <div className="database">
+    <div className={`database ${blockDragging ? "block-drag-active" : ""}`} ref={dropZone}>
       <ViewTabs dbApi={dbApi} active={view} onSelect={select} />
       <Toolbar dbApi={dbApi} view={view} setView={setView} rows={shown} ctx={ctx} />
       {view.type === "table" && <TableView view={view} rows={shown} dbApi={dbApi} />}
