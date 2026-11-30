@@ -4,16 +4,19 @@ import type { PageMeta, View } from "../lib/types.ts";
 import { groupRows, isDone } from "../lib/query.ts";
 import { repeatKey } from "../lib/recurrence.ts";
 import { remindKey } from "../lib/automations.ts";
+import { timerProps } from "../components/RelationValue.tsx";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
 import { navigate, pageHref } from "../lib/router.ts";
 import { Chip, PropValue } from "../components/PropValue.tsx";
 import type { DatabaseApi } from "../components/useDatabase.ts";
 import { prefillFromFilters } from "./TableView.tsx";
+import { useStore } from "../store.ts";
 
 export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[]; dbApi: DatabaseApi }) {
   const { schema, setSchema, setValue, addOption, addRow } = dbApi;
   const [dragOver, setDragOver] = useState<string | null>(null);
-  const groupable = schema.properties.filter((p) => p.type === "select" || p.type === "status");
+  const pages = useStore((s) => s.pages);
+  const groupable = schema.properties.filter((p) => p.type === "select" || p.type === "status" || p.type === "relation");
   const groupProp =
     schema.properties.find((p) => p.id === view.groupBy) ?? groupable[0] ?? null;
 
@@ -41,7 +44,13 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
     );
   }
 
-  const groups = groupRows(rows, groupProp);
+  const linkedRows =
+    groupProp.type === "relation"
+      ? Object.values(pages)
+          .filter((p) => p.parentId === groupProp.relation?.databaseId && !p.trashedAt)
+          .sort((a, b) => a.position - b.position)
+      : undefined;
+  const groups = groupRows(rows, groupProp, linkedRows);
   const cardProps = schema.properties.filter(
     (p) => p.id !== groupProp.id && !view.hiddenProperties.includes(p.id) && p.type !== "text",
   );
@@ -63,11 +72,22 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
               e.preventDefault();
               setDragOver(null);
               const id = e.dataTransfer.getData("text/row-id");
-              if (id) setValue(id, groupProp.id, g.option?.id ?? null);
+              if (!id) return;
+              if (groupProp.type === "relation") {
+                // Moving a card from one linked row's column to another swaps that link.
+                const from = e.dataTransfer.getData("text/from-group");
+                const cur = rows.find((r) => r.id === id)?.props[groupProp.id];
+                const ids = (Array.isArray(cur) ? cur : []).filter((x) => x !== from);
+                setValue(id, groupProp.id, g.option ? [...new Set([...ids, g.option.id])] : []);
+              } else setValue(id, groupProp.id, g.option?.id ?? null);
             }}
           >
             <div className="board-col-head">
-              {g.option ? (
+              {g.option && groupProp.type === "relation" ? (
+                <a className="rel-chip board-rel" href={pageHref(g.option.id)}>
+                  {g.option.name}
+                </a>
+              ) : g.option ? (
                 <Chip option={g.option} />
               ) : (
                 <span className="muted">No {groupProp.name}</span>
@@ -79,7 +99,10 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                 key={r.id}
                 className="card"
                 draggable
-                onDragStart={(e) => e.dataTransfer.setData("text/row-id", r.id)}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("text/row-id", r.id);
+                  e.dataTransfer.setData("text/from-group", key);
+                }}
                 onClick={() => navigate(pageHref(r.id))}
               >
                 {!view.hiddenProperties.includes("title") && (
@@ -103,6 +126,7 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                         warnOverdue={!isDone(r, schema)}
                         repeat={p.type === "date" ? r.props[repeatKey(p.id)] : undefined}
                         remind={p.type === "date" ? r.props[remindKey(p.id)] : undefined}
+                        {...(p.type === "timer" ? timerProps(r.id, p) : {})}
                       />
                     </div>
                   );
@@ -114,7 +138,7 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
               onClick={() => {
                 const row = addRow({
                   ...prefillFromFilters(view),
-                  [groupProp.id]: g.option?.id ?? null,
+                  [groupProp.id]: groupProp.type === "relation" ? (g.option ? [g.option.id] : []) : (g.option?.id ?? null),
                 });
                 navigate(pageHref(row.id));
               }}

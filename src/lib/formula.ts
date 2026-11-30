@@ -304,6 +304,8 @@ export interface Context {
   schema: DatabaseSchema;
   now?: Date;
   depth?: number;
+  /** Works out formula, rollup and relation columns (given by the calculator in compute.ts). */
+  lookup?: (row: PageMeta, p: Property) => FVal;
 }
 
 /** The functions you can use, with a short description (shown in the formula editor). */
@@ -474,6 +476,7 @@ function propValue(name: string, ctx: Context): FVal {
     if (/^(name|title)$/i.test(name)) return row.title;
     throw new FormulaError(`There's no column called "${name}"`);
   }
+  if (ctx.lookup && (p.type === "formula" || p.type === "rollup" || p.type === "relation")) return ctx.lookup(row, p);
   if (p.type === "formula") {
     const depth = (ctx.depth ?? 0) + 1;
     if (depth > 8) throw new FormulaError("Formulas refer to each other in a loop");
@@ -496,6 +499,11 @@ function fromProperty(p: Property, v: PropertyValue): FVal {
       return p.options?.find((o) => o.id === v)?.name ?? "";
     case "multi_select":
       return Array.isArray(v) ? v.map((id) => p.options?.find((o) => o.id === id)?.name ?? "").filter(Boolean) : [];
+    case "timer":
+      return typeof v === "number" ? Math.round(v / 60) : 0; // minutes tracked
+    case "relation":
+    case "rollup":
+      return Array.isArray(v) ? v.length : typeof v === "string" || typeof v === "number" ? v : null;
     default:
       return typeof v === "string" ? v : "";
   }
@@ -534,8 +542,8 @@ function kindOf(v: FVal): Property["resultType"] | null {
 }
 
 /**
- * Works out every formula column for these rows. Returns rows with the results filled in, and the
- * schema with each formula column's result type set (so dates can go on calendars, etc.).
+ * Works out every formula column for these rows (kept for callers that only have one database's
+ * rows). Anything that needs relations or rollups uses the Computer in compute.ts directly.
  */
 export function applyFormulas(
   rows: PageMeta[],
@@ -582,8 +590,15 @@ function guessKind(f: string): Property["resultType"] {
   return "text";
 }
 
-/** The kind of value a column holds; formulas count as the kind they produce. */
-export function effectiveType(p: Property): Exclude<Property["type"], "formula"> {
-  if (p.type !== "formula") return p.type;
-  return p.resultType ?? "text";
+/** The kind of value a column holds; formulas and rollups count as the kind they produce. */
+export function effectiveType(p: Property): Exclude<Property["type"], "formula" | "rollup"> {
+  if (p.type === "formula") return p.resultType ?? "text";
+  if (p.type === "rollup") return rollupKind(p.rollup?.fn ?? "count");
+  return p.type;
+}
+
+export function rollupKind(fn: string): "number" | "date" | "text" {
+  if (fn === "earliest" || fn === "latest") return "date";
+  if (fn === "show") return "text";
+  return "number";
 }

@@ -2,12 +2,13 @@
 // Changes go straight into the notebook engine, which saves them in the background.
 import { create } from "zustand";
 import { api } from "./lib/api.ts";
-import type { NewPage, PageMeta, PagePatch } from "./lib/types.ts";
+import type { NewPage, PageMeta, PagePatch, PropertyValue } from "./lib/types.ts";
 import { notebook } from "./engine/workspace.ts";
 import { isDone } from "./lib/query.ts";
 import { nextOccurrence, withoutRepeat } from "./lib/recurrence.ts";
-import { runActions, triggeredBy } from "./lib/automations.ts";
-import { applyFormulas } from "./lib/formula.ts";
+import { fitValue, runActions, triggeredBy } from "./lib/automations.ts";
+import { run } from "./lib/formula.ts";
+import { Computer } from "./lib/compute.ts";
 import { nextColor } from "./lib/schemaOps.ts";
 import { notify } from "./lib/notify.ts";
 import type { Automation } from "./lib/types.ts";
@@ -72,6 +73,7 @@ export const useStore = create<State>((set) => ({
         set((s) => ({ pages: { ...s.pages, [id]: finished, [made.id]: made } }));
       }
     }
+    if (before && patch.props) syncRelations(before, page);
     if (before && (patch.props || "title" in patch)) runChangeAutomations(before, page);
   },
 
@@ -127,15 +129,84 @@ export function runAutomation(a: Automation, rowId: string) {
   const raw = nb.getPage(rowId);
   const db = raw?.parentId ? nb.getPage(raw.parentId) : null;
   if (!raw || !db?.schema) return;
-  const { rows, schema } = applyFormulas([raw], db.schema);
-  const { props, messages } = runActions(a, rows[0], schema, (propId, name) => optionFor(db.id, propId, name));
+  const calc = new Computer(useStore.getState().pages);
+  const schema = calc.schema(db.id);
+  const row = calc.row(rowId) ?? raw;
+  const { props, messages, creates, related } = runActions(a, row, schema, (propId, name) => optionFor(db.id, propId, name));
   automationDepth++;
   try {
-    if (Object.keys(props).length) useStore.getState().update(rowId, { props: { ...raw.props, ...props } });
+    let current = { ...raw.props, ...props };
+    if (Object.keys(props).length) useStore.getState().update(rowId, { props: current });
+    // New rows in other databases, linked back to this one.
+    for (const c of creates) {
+      const target = nb.getPage(c.databaseId);
+      if (!target?.schema) continue;
+      const made = useStore.getState().create({ parentId: target.id, title: c.title, props: defaultStatus(target.schema) });
+      if (c.linkVia) {
+        const ids = Array.isArray(current[c.linkVia]) ? (current[c.linkVia] as string[]) : [];
+        current = { ...current, [c.linkVia]: [...ids, made.id] };
+        useStore.getState().update(rowId, { props: current });
+      }
+    }
+    // Change a column in every linked row.
+    for (const r of related) {
+      const rel = schema.properties.find((p) => p.id === r.relationId);
+      const targetDb = rel?.relation ? nb.getPage(rel.relation.databaseId) : null;
+      const targetProp = targetDb?.schema?.properties.find((p) => p.id === r.propId);
+      if (!targetDb?.schema || !targetProp) continue;
+      const tcalc = new Computer(useStore.getState().pages);
+      for (const id of calc.linked(row, rel!).map((x) => x.id)) {
+        const target = tcalc.row(id);
+        if (!target) continue;
+        try {
+          const v = fitValue(targetProp, run(r.formula, { row: target, schema: tcalc.schema(targetDb.id) }), (name) =>
+            optionFor(targetDb.id, targetProp.id, name),
+          );
+          useStore.getState().update(id, { props: { ...nb.getPage(id)!.props, [targetProp.id]: v } });
+        } catch {
+          /* a broken formula changes nothing */
+        }
+      }
+    }
   } finally {
     automationDepth--;
   }
   for (const m of messages) notify({ title: m, body: db.title ? `From ${db.title}` : undefined, pageId: rowId });
+}
+
+/** A new row's starting status ("Not started"), like Notion. */
+function defaultStatus(schema: NonNullable<PageMeta["schema"]>) {
+  const props: Record<string, PropertyValue> = {};
+  for (const p of schema.properties)
+    if (p.type === "status" && p.options?.length) props[p.id] = (p.options.find((o) => o.group === "todo") ?? p.options[0]).id;
+  return props;
+}
+
+/**
+ * Two-way relations: linking Task → Project also lists the task on the project, and unlinking
+ * removes it there too.
+ */
+function syncRelations(before: PageMeta, after: PageMeta) {
+  const nb = notebook();
+  const schema = after.parentId ? nb.getPage(after.parentId)?.schema : null;
+  if (!schema) return;
+  for (const p of schema.properties) {
+    if (p.type !== "relation" || !p.relation?.reverseId) continue;
+    const was = Array.isArray(before.props[p.id]) ? (before.props[p.id] as string[]) : [];
+    const now = Array.isArray(after.props[p.id]) ? (after.props[p.id] as string[]) : [];
+    const reverse = p.relation.reverseId;
+    for (const id of now.filter((x) => !was.includes(x))) {
+      const t = nb.getPage(id);
+      const cur = Array.isArray(t?.props[reverse]) ? (t!.props[reverse] as string[]) : [];
+      if (t && !cur.includes(after.id)) nb.updatePage(id, { props: { ...t.props, [reverse]: [...cur, after.id] } });
+    }
+    for (const id of was.filter((x) => !now.includes(x))) {
+      const t = nb.getPage(id);
+      const cur = Array.isArray(t?.props[reverse]) ? (t!.props[reverse] as string[]) : [];
+      if (t && cur.includes(after.id)) nb.updatePage(id, { props: { ...t.props, [reverse]: cur.filter((x) => x !== after.id) } });
+    }
+  }
+  useStore.setState({ pages: Object.fromEntries(nb.listPages().map((x) => [x.id, x])) });
 }
 
 function runChangeAutomations(before: PageMeta | null, after: PageMeta) {

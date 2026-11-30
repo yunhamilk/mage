@@ -735,6 +735,25 @@ code.inline { font: 12px ui-monospace, Menlo, monospace; background: var(--bg-ho
 .node text { fill: var(--text-2); pointer-events: none; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
 .node.hover text { fill: var(--text); font-weight: 600; }
 
+/* ---------- Relations, rollups, timers ---------- */
+.rel-chips { gap: 4px 8px; }
+.rel-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 2px; color: var(--text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rel-chip:hover { text-decoration-color: currentColor; }
+.rel-chip .page-glyph { width: 12px; height: 12px; }
+.progress { display: inline-flex; align-items: center; gap: 8px; width: 100%; }
+.progress-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--bg-active); overflow: hidden; min-width: 40px; }
+.progress-bar > span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.progress-text { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.timer { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.timer-btn { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-active); color: var(--text-2); flex-shrink: 0; }
+.timer-btn:hover { background: var(--accent); color: #fff; }
+.timer.running .timer-btn { background: var(--danger); color: #fff; }
+.timer.running .timer-text { color: var(--danger); font-weight: 600; }
+.db-table td.cell-timer > * { display: flex; height: 33px; align-items: center; }
+
+.relation-settings { display: flex; flex-direction: column; gap: 4px; padding: 0 2px 4px; }
+.relation-settings > .select { width: 100%; }
+
 /* ---------- Formulas ---------- */
 .formula-value { color: var(--text); }
 .formula-value.num { display: block; text-align: right; font-variant-numeric: tabular-nums; }

@@ -7,6 +7,7 @@ import { repeatKey } from "../lib/recurrence.ts";
 import { remindKey } from "../lib/automations.ts";
 import { effectiveType } from "../lib/formula.ts";
 import { AddToCalendar } from "../components/AddToCalendar.tsx";
+import { timerProps } from "../components/RelationValue.tsx";
 import { newProperty } from "../lib/schemaOps.ts";
 import { navigate, pageHref } from "../lib/router.ts";
 import { IconPicker } from "../components/IconPicker.tsx";
@@ -292,6 +293,7 @@ function RowProperties({ rowId, dbId, readOnly }: { rowId: string; dbId: string;
               onAddOption={(name) => addOption(p.id, name)}
               variant="panel"
               warnOverdue={!isDone(row, schema)}
+              {...(p.type === "timer" ? timerProps(rowId, p) : {})}
               {...(p.type === "date"
                 ? {
                     repeat: row.props[repeatKey(p.id)],

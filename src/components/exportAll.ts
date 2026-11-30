@@ -3,7 +3,7 @@
 import { BlockNoteEditor, type PartialBlock } from "@blocknote/core";
 import { strToU8, zipSync } from "fflate";
 import { notebook } from "../engine/workspace.ts";
-import { applyFormulas } from "../lib/formula.ts";
+import { Computer } from "../lib/compute.ts";
 import { download, fileName, toCsv } from "../lib/exporters.ts";
 import { today } from "../lib/dates.ts";
 import type { PageMeta } from "../lib/types.ts";
@@ -38,6 +38,9 @@ export async function exportEverything() {
   const byParent = new Map<string | null, PageMeta[]>();
   for (const p of pages) byParent.set(p.parentId, [...(byParent.get(p.parentId) ?? []), p]);
   const files: Record<string, Uint8Array> = {};
+  const all = Object.fromEntries(pages.map((p) => [p.id, p]));
+  const calc = new Computer(all);
+  const titleOf = (id: string) => all[id]?.title ?? "";
   const used = new Set<string>();
   const unique = (path: string) => {
     let p = path;
@@ -51,8 +54,8 @@ export async function exportEverything() {
       const name = fileName(p.title);
       if (p.kind === "database" && p.schema) {
         const rows = (byParent.get(p.id) ?? []).sort((a, b) => a.position - b.position);
-        const { rows: computed, schema } = applyFormulas(rows, p.schema);
-        files[unique(`${folder}${name}.csv`)] = strToU8(toCsv(computed, schema));
+        const computed = calc.rows(p.id).sort((a, b) => a.position - b.position);
+        files[unique(`${folder}${name}.csv`)] = strToU8(toCsv(computed, calc.schema(p.id), undefined, titleOf));
         // Each row's own page text, next to the CSV.
         for (const r of rows) {
           if (nb.textOf(r.id).trim() || (nb.getContent(r.id) ?? []).length)

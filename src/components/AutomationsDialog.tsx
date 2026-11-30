@@ -7,6 +7,7 @@ import { effectiveType } from "../lib/formula.ts";
 import { newId } from "../lib/templates.ts";
 import { PropValue } from "./PropValue.tsx";
 import type { DatabaseApi } from "./useDatabase.ts";
+import { displayTitle, useStore } from "../store.ts";
 
 const OFFSETS: [number, string][] = [
   [0, "on the day/time"],
@@ -242,6 +243,10 @@ function AutomationCard({
                 onChange={(e) => setAction(i, { ...act, message: e.target.value })}
               />
             </>
+          ) : act.type === "createRow" ? (
+            <CreateRowAction act={act} props={props} onChange={(x) => setAction(i, x)} />
+          ) : act.type === "updateRelated" ? (
+            <UpdateRelatedAction act={act} props={props} onChange={(x) => setAction(i, x)} />
           ) : (
             <SetAction act={act} dbApi={dbApi} editable={editable} onChange={(x) => setAction(i, x)} />
           )}
@@ -268,6 +273,29 @@ function AutomationCard({
         <button className="link-btn" onClick={() => onChange({ actions: [...a.actions, { type: "notify", message: "{Name}" }] })}>
           + Notify me
         </button>
+        <button
+          className="link-btn"
+          onClick={() => {
+            const db = otherDatabases()[0];
+            if (!db) return alert("Make another database first.");
+            const link = props.find((p) => p.type === "relation" && p.relation?.databaseId === db.id);
+            onChange({ actions: [...a.actions, { type: "createRow", databaseId: db.id, title: "{Name}", linkVia: link?.id }] });
+          }}
+        >
+          + Add a row to another database
+        </button>
+        {props.some((p) => p.type === "relation") && (
+          <button
+            className="link-btn"
+            onClick={() => {
+              const rel = props.find((p) => p.type === "relation")!;
+              const target = useStore.getState().pages[rel.relation?.databaseId ?? ""]?.schema?.properties.find((p) => p.type !== "formula" && p.type !== "rollup");
+              onChange({ actions: [...a.actions, { type: "updateRelated", relationId: rel.id, propId: target?.id ?? "", formula: '""' }] });
+            }}
+          >
+            + Change linked rows
+          </button>
+        )}
       </div>
       {t.type === "date" && (
         <p className="muted small auto-note">
@@ -348,6 +376,98 @@ function SetAction({
           />
         )
       )}
+    </>
+  );
+}
+
+const otherDatabases = () =>
+  Object.values(useStore.getState().pages).filter((p) => p.kind === "database" && !p.trashedAt && p.schema && !p.schema.sources);
+
+/** "Add a row to [database] named [Review {Name}], linked through [relation]". */
+function CreateRowAction({
+  act,
+  props,
+  onChange,
+}: {
+  act: Extract<AutomationAction, { type: "createRow" }>;
+  props: Property[];
+  onChange: (a: AutomationAction) => void;
+}) {
+  const links = props.filter((p) => p.type === "relation" && p.relation?.databaseId === act.databaseId);
+  return (
+    <>
+      <span>add a row to</span>
+      <select
+        className="select sm"
+        value={act.databaseId}
+        onChange={(e) => {
+          const link = props.find((p) => p.type === "relation" && p.relation?.databaseId === e.target.value);
+          onChange({ ...act, databaseId: e.target.value, linkVia: link?.id });
+        }}
+      >
+        {otherDatabases().map((d) => (
+          <option key={d.id} value={d.id}>
+            {displayTitle(d)}
+          </option>
+        ))}
+      </select>
+      <span>named</span>
+      <input className="input sm grow" value={act.title} placeholder="{Name}" onChange={(e) => onChange({ ...act, title: e.target.value })} />
+      <span>linked by</span>
+      <select className="select sm" value={act.linkVia ?? ""} onChange={(e) => onChange({ ...act, linkVia: e.target.value || undefined })}>
+        <option value="">(not linked)</option>
+        {links.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+}
+
+/** "In every row linked by [Tasks], set [Status] to [formula]". */
+function UpdateRelatedAction({
+  act,
+  props,
+  onChange,
+}: {
+  act: Extract<AutomationAction, { type: "updateRelated" }>;
+  props: Property[];
+  onChange: (a: AutomationAction) => void;
+}) {
+  const relations = props.filter((p) => p.type === "relation");
+  const rel = relations.find((p) => p.id === act.relationId) ?? relations[0];
+  const targetProps =
+    useStore.getState().pages[rel?.relation?.databaseId ?? ""]?.schema?.properties.filter(
+      (p) => p.type !== "formula" && p.type !== "rollup",
+    ) ?? [];
+  return (
+    <>
+      <span>in every row linked by</span>
+      <select className="select sm" value={rel?.id ?? ""} onChange={(e) => onChange({ ...act, relationId: e.target.value })}>
+        {relations.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+      <span>set</span>
+      <select className="select sm" value={act.propId} onChange={(e) => onChange({ ...act, propId: e.target.value })}>
+        {targetProps.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+      <span>to</span>
+      <input
+        className="input sm grow mono"
+        value={act.formula}
+        placeholder='"Done"  or  today()'
+        title='A formula: "Done" for a choice by name, today() for a date, true to tick a box'
+        onChange={(e) => onChange({ ...act, formula: e.target.value })}
+      />
     </>
   );
 }

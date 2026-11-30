@@ -86,6 +86,7 @@ function compare(a: PropertyValue, b: PropertyValue, prop: Property | undefined)
   const ea = isEmptyValue(a);
   const eb = isEmptyValue(b);
   if (ea || eb) return ea === eb ? 0 : ea ? 1 : -1;
+  if (prop?.type === "relation") return (Array.isArray(a) ? a.length : 0) - (Array.isArray(b) ? b.length : 0);
   if (prop?.options && (prop.type === "select" || prop.type === "status")) {
     // Sort options in the order they are listed, like Notion.
     const idx = (v: PropertyValue) => prop.options!.findIndex((o) => o.id === v);
@@ -123,11 +124,24 @@ export interface Group {
 }
 
 /** Splits rows into board columns by a select/status property. */
-export function groupRows(rows: PageMeta[], prop: Property): Group[] {
-  const groups: Group[] = (prop.options ?? []).map((option) => ({ option, rows: [] }));
+export function groupRows(rows: PageMeta[], prop: Property, linkedRows?: PageMeta[]): Group[] {
+  // Grouping by a relation: one column per row in the linked database; a card linked to two of
+  // them shows in both.
+  const options: SelectOption[] =
+    prop.type === "relation"
+      ? (linkedRows ?? []).map((r) => ({ id: r.id, name: r.title || "Untitled", color: "gray" }))
+      : (prop.options ?? []);
+  const groups: Group[] = options.map((option) => ({ option, rows: [] }));
   const none: Group = { option: null, rows: [] };
   for (const r of rows) {
     const v = r.props[prop.id];
+    if (prop.type === "relation") {
+      const ids = Array.isArray(v) ? v : [];
+      const hit = groups.filter((g) => ids.includes(g.option!.id));
+      if (hit.length) hit.forEach((g) => g.rows.push(r));
+      else none.rows.push(r);
+      continue;
+    }
     const g = groups.find((g) => g.option!.id === v);
     (g ?? none).rows.push(r);
   }

@@ -9,7 +9,10 @@ export type PropertyType =
   | "date"
   | "checkbox"
   | "url"
-  | "formula";
+  | "formula"
+  | "relation"
+  | "rollup"
+  | "timer";
 
 /** One of the built-in color names, or your own color as "#rrggbb". */
 export type OptionColor =
@@ -42,7 +45,30 @@ export interface Property {
   formula?: string; // formula columns: the expression, e.g. dateAdd(prop("Due"), -3, "days")
   /** Formula columns: what kind of value the formula gives (worked out when it runs). */
   resultType?: "text" | "number" | "date" | "checkbox";
+  /** Relation columns: which database the linked rows live in, and its matching column if two-way. */
+  relation?: { databaseId: string; reverseId?: string };
+  /** Rollup columns: look through a relation at a column of the linked rows and sum it up. */
+  rollup?: { relationId: string; propertyId: string; fn: RollupFn };
 }
+
+export type RollupFn =
+  | "show"
+  | "count"
+  | "count_values"
+  | "count_unique"
+  | "sum"
+  | "average"
+  | "median"
+  | "min"
+  | "max"
+  | "range"
+  | "earliest"
+  | "latest"
+  | "date_range"
+  | "checked"
+  | "unchecked"
+  | "percent_checked"
+  | "percent_empty";
 
 export type FilterOp =
   | "is"
@@ -89,6 +115,7 @@ export interface View {
   rowNumbers?: boolean; // a 1, 2, 3… column
   wrap?: boolean; // cells show all their text, several lines and bullet points
   widths?: Record<string, number>; // column widths in pixels (by property id, or "title")
+  subItems?: string; // a relation to this same database ("Parent item"): show rows as an indented tree
   detailsOnHover?: boolean; // show properties only when the pointer is over the card
 }
 
@@ -108,7 +135,11 @@ export interface Automation {
 export type AutomationAction =
   | { type: "set"; propId: string; value: PropertyValue }
   | { type: "setFormula"; propId: string; formula: string }
-  | { type: "notify"; message: string };
+  | { type: "notify"; message: string }
+  /** Make a row in another database (named from a template like "Review {Name}"), linked back through a relation here. */
+  | { type: "createRow"; databaseId: string; title: string; linkVia?: string }
+  /** Change a column in every row linked through a relation (e.g. mark a project's tasks Done). */
+  | { type: "updateRelated"; relationId: string; propId: string; formula: string };
 
 export interface DatabaseSchema {
   properties: Property[];

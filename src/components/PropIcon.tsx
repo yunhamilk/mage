@@ -5,6 +5,9 @@ import {
   Hash,
   Link,
   Sigma,
+  ArrowUpRight,
+  Search,
+  Timer,
   Loader,
   SquareCheck,
   Tags,
@@ -35,5 +38,11 @@ export function PropIcon({ type, size = 14 }: { type: PropertyType | "title"; si
       return <Link {...p} />;
     case "formula":
       return <Sigma {...p} />;
+    case "relation":
+      return <ArrowUpRight {...p} />;
+    case "rollup":
+      return <Search {...p} />;
+    case "timer":
+      return <Timer {...p} />;
   }
 }

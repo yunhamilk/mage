@@ -2,13 +2,13 @@
 // A combined view (schema.sources) looks the same to the screens, but its rows come from other
 // databases and every change is passed on to the row's own database.
 import { useMemo } from "react";
-import { rowsOf, useStore } from "../store.ts";
+import { useStore } from "../store.ts";
 import type { DatabaseSchema, PageMeta, PropertyValue, SelectOption } from "../lib/types.ts";
 import { nextColor } from "../lib/schemaOps.ts";
 import { newId } from "../lib/templates.ts";
 import { SOURCE, combine, isCombined, toSource } from "../lib/combine.ts";
 import { myColors } from "./ColorPicker.tsx";
-import { applyFormulas } from "../lib/formula.ts";
+import { Computer } from "../lib/compute.ts";
 
 const get = () => useStore.getState();
 const schemaOf = (id: string): DatabaseSchema => get().pages[id]?.schema ?? { properties: [], views: [] };
@@ -50,8 +50,10 @@ export function useDatabase(dbId: string) {
   const combined = isCombined(db);
   const view = useMemo(() => {
     if (combined) return { ...combine(pages, db), errors: new Map<string, string>() };
-    const { rows, schema, errors } = applyFormulas(rowsOf(pages, dbId), db?.schema ?? { properties: [], views: [] });
-    return { schema, rows, columns: null, sources: [] as PageMeta[], errors };
+    const calc = new Computer(pages);
+    const rows = calc.rows(dbId);
+    const schema = calc.schema(dbId);
+    return { schema, rows, columns: null, sources: [] as PageMeta[], errors: calc.errors };
   }, [pages, db, dbId, combined]);
 
   const actions = useMemo(() => {

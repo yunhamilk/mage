@@ -5,8 +5,10 @@ import { displayText } from "./query.ts";
 import { effectiveType } from "./formula.ts";
 import { formatDate } from "./dates.ts";
 
-function cell(p: Property, v: PropertyValue): string {
+function cell(p: Property, v: PropertyValue, titleOf?: (id: string) => string): string {
   if (v === null || v === undefined) return "";
+  if (p.type === "relation" && Array.isArray(v)) return v.map((id) => titleOf?.(id) ?? id).join(", ");
+  if (p.type === "timer" && typeof v === "number") return `${Math.round(v / 60)} min`;
   if (effectiveType(p) === "date" && typeof v === "string") return v.replace("T", " ");
   if (p.type === "checkbox" || typeof v === "boolean") return v ? "Yes" : "No";
   return displayText(p, v);
@@ -15,10 +17,10 @@ function cell(p: Property, v: PropertyValue): string {
 const csvField = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
 /** A view's rows as CSV: Name first, then the columns shown in the view. */
-export function toCsv(rows: PageMeta[], schema: DatabaseSchema, view?: View): string {
+export function toCsv(rows: PageMeta[], schema: DatabaseSchema, view?: View, titleOf?: (id: string) => string): string {
   const props = schema.properties.filter((p) => !view?.hiddenProperties.includes(p.id));
   const lines = [["Name", ...props.map((p) => p.name)]];
-  for (const r of rows) lines.push([r.title, ...props.map((p) => cell(p, r.props[p.id] ?? null))]);
+  for (const r of rows) lines.push([r.title, ...props.map((p) => cell(p, r.props[p.id] ?? null, titleOf))]);
   return "﻿" + lines.map((l) => l.map(csvField).join(",")).join("\r\n") + "\r\n";
 }
 
@@ -30,8 +32,9 @@ const CHIP: Record<string, [string, string]> = {
   purple: ["#e8deee", "#412454"], pink: ["#f5e0e9", "#4c2337"], red: ["#ffe2dd", "#5d1715"],
 };
 
-function htmlCell(p: Property, v: PropertyValue): string {
+function htmlCell(p: Property, v: PropertyValue, titleOf?: (id: string) => string): string {
   if (v === null || v === undefined || v === "") return "";
+  if (p.type === "relation" && Array.isArray(v)) return esc(v.map((id) => titleOf?.(id) ?? "").filter(Boolean).join(", "));
   if (p.options) {
     const ids = Array.isArray(v) ? v : [v];
     return ids
@@ -53,11 +56,11 @@ function htmlCell(p: Property, v: PropertyValue): string {
  * A view as a standalone web page: one file you can open, email, put on any website or embed
  * (e.g. GitHub Pages, then <iframe>). It's a snapshot of today's data, not a live copy.
  */
-export function toHtml(title: string, rows: PageMeta[], schema: DatabaseSchema, view?: View): string {
+export function toHtml(title: string, rows: PageMeta[], schema: DatabaseSchema, view?: View, titleOf?: (id: string) => string): string {
   const props = schema.properties.filter((p) => !view?.hiddenProperties.includes(p.id));
   const head = ["Name", ...props.map((p) => p.name)].map((h) => `<th>${esc(h)}</th>`).join("");
   const body = rows
-    .map((r) => `<tr><td class="name">${esc(r.title || "Untitled")}</td>${props.map((p) => `<td>${htmlCell(p, r.props[p.id] ?? null)}</td>`).join("")}</tr>`)
+    .map((r) => `<tr><td class="name">${esc(r.title || "Untitled")}</td>${props.map((p) => `<td>${htmlCell(p, r.props[p.id] ?? null, titleOf)}</td>`).join("")}</tr>`)
     .join("\n");
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

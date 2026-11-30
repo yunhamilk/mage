@@ -4,6 +4,7 @@ import { Bell, Check, ExternalLink, Repeat, X } from "lucide-react";
 import { REMIND_OPTIONS } from "../lib/automations.ts";
 import { REPEAT_LABELS, type Repeat as RepeatKind } from "../lib/recurrence.ts";
 import { chipStyle } from "../lib/palette.ts";
+import { RelationValue, RollupValue, TimerValue } from "./RelationValue.tsx";
 import type { Property, PropertyValue, SelectOption } from "../lib/types.ts";
 import { addDays, formatDate, relativeDay, dayOf, timeOf, today } from "../lib/dates.ts";
 import { Popover, usePopover } from "./Popover.tsx";
@@ -23,6 +24,9 @@ interface Props {
   onRepeat?: (v: string | null) => void;
   /** Text columns: allow several lines and bullet points (rows' pages, and tables with "Wrap text"). */
   multiline?: boolean;
+  /** Time tracking columns: when the running clock started, and how to save total/start. */
+  timerSince?: PropertyValue;
+  onTimer?: (total: number, since: string | null) => void;
   /** Date columns: minutes before the date to remind you (null = no reminder). */
   remind?: PropertyValue;
   onRemind?: (minutes: number | null) => void;
@@ -78,6 +82,19 @@ export function PropValue(props: Props) {
       return <DateValue {...props} />;
     case "formula":
       return <FormulaValue {...props} />;
+    case "relation":
+      return <RelationValue prop={prop} value={value} onChange={onChange} variant={variant} />;
+    case "rollup":
+      return <RollupValue prop={prop} value={value} variant={variant} />;
+    case "timer":
+      return (
+        <TimerValue
+          value={value}
+          since={props.timerSince ?? null}
+          variant={variant}
+          onChange={(total, since) => props.onTimer?.(total, since)}
+        />
+      );
   }
 }
 

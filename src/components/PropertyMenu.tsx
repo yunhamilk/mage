@@ -7,6 +7,9 @@ import { newId } from "../lib/templates.ts";
 import { useStore } from "../store.ts";
 import { Popover, usePopover } from "./Popover.tsx";
 import { FUNCTIONS, FormulaError, run, toText } from "../lib/formula.ts";
+import { ROLLUP_LABELS } from "../lib/compute.ts";
+import type { RollupFn } from "../lib/types.ts";
+import { displayTitle } from "../store.ts";
 import { ColorPicker, ColorSwatch, myColors } from "./ColorPicker.tsx";
 import { PropIcon } from "./PropIcon.tsx";
 import type { DatabaseApi } from "./useDatabase.ts";
@@ -39,7 +42,18 @@ export function PropertyMenu({
   const switchType = (type: PropertyType) => {
     if (type === prop.type) return;
     const { prop: next, values } = changeType(prop, type, rows);
-    setSchema(updateProperty(schema, prop.id, next));
+    // Sensible starting points: a relation links to the first other database; a rollup counts.
+    const dbId = dbApi.db?.id ?? "";
+    if (type === "relation") {
+      const other = Object.values(useStore.getState().pages).find((p) => p.kind === "database" && !p.trashedAt && p.id !== dbId && !p.schema?.sources);
+      next.relation = { databaseId: other?.id ?? dbId };
+    }
+    if (type === "rollup") {
+      const rel = schema.properties.find((p) => p.type === "relation");
+      next.rollup = { relationId: rel?.id ?? "", propertyId: "title", fn: "count" };
+    }
+    if (prop.type === "relation" && prop.relation?.reverseId) setTwoWay(prop, false);
+    setSchema(updateProperty(useStore.getState().pages[dbId]?.schema ?? schema, prop.id, next));
     const store = useStore.getState();
     for (const [rowId, v] of values) {
       const row = store.pages[rowId];
@@ -76,6 +90,8 @@ export function PropertyMenu({
         </div>
 
         {prop.type === "formula" && <FormulaEditor prop={prop} dbApi={dbApi} onChange={(formula) => update({ formula })} />}
+        {prop.type === "relation" && <RelationSettings prop={prop} dbApi={dbApi} />}
+        {prop.type === "rollup" && <RollupSettings prop={prop} dbApi={dbApi} onChange={(rollup) => update({ rollup })} />}
 
         {hasOptions(prop.type) && (
           <>
@@ -128,7 +144,8 @@ export function PropertyMenu({
           className="menu-item danger"
           onClick={() => {
             if (confirm(`Delete the "${prop.name}" property? Its values will be lost.`)) {
-              setSchema(removeProperty(schema, prop.id));
+              if (prop.type === "relation" && prop.relation?.reverseId) setTwoWay(prop, false, dbApi.db?.id);
+              setSchema(removeProperty(useStore.getState().pages[dbApi.db?.id ?? ""]?.schema ?? schema, prop.id));
               onClose();
             }
           }}
@@ -259,6 +276,150 @@ function FormulaEditor({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/**
+ * Turns the matching column in the linked database on or off ("two-way"): with it, linking a task to
+ * a project also lists the task on the project.
+ */
+function setTwoWay(prop: Property, on: boolean, hostDbId?: string) {
+  const store = useStore.getState();
+  const targetId = prop.relation?.databaseId;
+  const target = targetId ? store.pages[targetId] : null;
+  const hostId = hostDbId ?? Object.values(store.pages).find((p) => p.schema?.properties.some((x) => x.id === prop.id))?.id;
+  if (!target?.schema || !hostId) return;
+  const host = store.pages[hostId];
+  if (on) {
+    const reverse: Property = {
+      id: newId(),
+      name: targetId === hostId ? `${prop.name} (back)` : displayTitle(host),
+      type: "relation",
+      relation: { databaseId: hostId, reverseId: prop.id },
+    };
+    const withLink = (s: NonNullable<typeof target.schema>) =>
+      s.properties.map((p) => (p.id === prop.id ? { ...p, relation: { databaseId: targetId!, reverseId: reverse.id } } : p));
+    if (targetId === hostId) {
+      store.update(hostId, { schema: { ...host.schema!, properties: [...withLink(host.schema!), reverse] } });
+    } else {
+      store.update(targetId!, { schema: { ...target.schema, properties: [...target.schema.properties, reverse] } });
+      store.update(hostId, { schema: { ...host.schema!, properties: withLink(host.schema!) } });
+    }
+    // Fill the new column from the links that already exist.
+    const pages = useStore.getState().pages;
+    const back = new Map<string, string[]>();
+    for (const r of Object.values(pages)) {
+      if (r.parentId !== hostId) continue;
+      const ids = r.props[prop.id];
+      if (Array.isArray(ids)) for (const id of ids) back.set(id, [...(back.get(id) ?? []), r.id]);
+    }
+    for (const [id, from] of back) {
+      const t = useStore.getState().pages[id];
+      if (t) useStore.getState().update(id, { props: { ...t.props, [reverse.id]: from } });
+    }
+  } else {
+    const reverseId = prop.relation?.reverseId;
+    const fresh = useStore.getState().pages;
+    const t = fresh[targetId!];
+    if (t?.schema) store.update(targetId!, { schema: { ...t.schema, properties: t.schema.properties.filter((p) => p.id !== reverseId) } });
+    const h = useStore.getState().pages[hostId];
+    if (h?.schema)
+      store.update(hostId, {
+        schema: { ...h.schema, properties: h.schema.properties.map((p) => (p.id === prop.id ? { ...p, relation: { databaseId: targetId! } } : p)) },
+      });
+  }
+}
+
+function RelationSettings({ prop, dbApi }: { prop: Property; dbApi: DatabaseApi }) {
+  const pages = useStore((s) => s.pages);
+  const dbs = Object.values(pages).filter((p) => p.kind === "database" && !p.trashedAt && !p.schema?.sources);
+  const hostId = dbApi.db?.id ?? "";
+  const twoWay = Boolean(prop.relation?.reverseId);
+  return (
+    <div className="relation-settings">
+      <div className="menu-hint">Links to rows in</div>
+      <select
+        className="select sm"
+        value={prop.relation?.databaseId ?? ""}
+        onChange={(e) => {
+          if (twoWay) setTwoWay(prop, false, hostId);
+          const h = useStore.getState().pages[hostId];
+          useStore.getState().update(hostId, {
+            schema: updateProperty(h.schema!, prop.id, { relation: { databaseId: e.target.value } }),
+          });
+          // Old links pointed at the other database; clear them.
+          for (const r of Object.values(useStore.getState().pages))
+            if (r.parentId === hostId && Array.isArray(r.props[prop.id])) useStore.getState().update(r.id, { props: { ...r.props, [prop.id]: [] } });
+        }}
+      >
+        {dbs.map((d) => (
+          <option key={d.id} value={d.id}>
+            {displayTitle(d)}
+            {d.id === hostId ? " (this database)" : ""}
+          </option>
+        ))}
+      </select>
+      <label className="row-toggle pad">
+        <input type="checkbox" checked={twoWay} onChange={(e) => setTwoWay(prop, e.target.checked, hostId)} />
+        Show on {prop.relation?.databaseId === hostId ? "the linked rows" : displayTitle(pages[prop.relation?.databaseId ?? ""])} too
+      </label>
+      {prop.relation?.databaseId === hostId && (
+        <p className="menu-desc pad">Linking a database to itself makes sub-tasks or "blocked by" links.</p>
+      )}
+    </div>
+  );
+}
+
+function RollupSettings({
+  prop,
+  dbApi,
+  onChange,
+}: {
+  prop: Property;
+  dbApi: DatabaseApi;
+  onChange: (r: NonNullable<Property["rollup"]>) => void;
+}) {
+  const pages = useStore((s) => s.pages);
+  const relations = dbApi.schema.properties.filter((p) => p.type === "relation");
+  const cfg = prop.rollup ?? { relationId: relations[0]?.id ?? "", propertyId: "title", fn: "count" as RollupFn };
+  const rel = relations.find((p) => p.id === cfg.relationId);
+  const targetProps = pages[rel?.relation?.databaseId ?? ""]?.schema?.properties ?? [];
+  if (!relations.length) return <p className="menu-desc pad">Add a Relation column first; a rollup looks through it.</p>;
+  return (
+    <div className="relation-settings">
+      <label className="opt-row">
+        <span>Through</span>
+        <select className="select sm" value={cfg.relationId} onChange={(e) => onChange({ ...cfg, relationId: e.target.value, propertyId: "title" })}>
+          {relations.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="opt-row">
+        <span>Look at</span>
+        <select className="select sm" value={cfg.propertyId} onChange={(e) => onChange({ ...cfg, propertyId: e.target.value })}>
+          <option value="title">Name</option>
+          {targetProps.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+              {p.type === "rollup" ? " (rollup)" : p.type === "formula" ? " (formula)" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="opt-row">
+        <span>Show</span>
+        <select className="select sm" value={cfg.fn} onChange={(e) => onChange({ ...cfg, fn: e.target.value as RollupFn })}>
+          {(Object.keys(ROLLUP_LABELS) as RollupFn[]).map((fn) => (
+            <option key={fn} value={fn}>
+              {ROLLUP_LABELS[fn]}
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   );
 }

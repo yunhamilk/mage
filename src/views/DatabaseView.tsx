@@ -460,7 +460,7 @@ function Toolbar({
             <>
               <div className="menu-hint">Group cards by</div>
               {schema.properties
-                .filter((p) => p.type === "select" || p.type === "status")
+                .filter((p) => p.type === "select" || p.type === "status" || p.type === "relation")
                 .map((p) => (
                   <MenuItem
                     key={p.id}
@@ -486,6 +486,39 @@ function Toolbar({
                   {label}
                 </label>
               ))}
+              {!combined && (
+                <label className="opt-row">
+                  <span>Sub-items</span>
+                  <select
+                    className="select sm"
+                    value={view.subItems ?? ""}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      if (v !== "__new") return setView({ subItems: v || undefined });
+                      // Make a "Parent item" ↔ "Sub-items" pair of links inside this database.
+                      const dbId = dbApi.db!.id;
+                      const parent: Property = { id: newId(), name: "Parent item", type: "relation", relation: { databaseId: dbId } };
+                      const children: Property = { id: newId(), name: "Sub-items", type: "relation", relation: { databaseId: dbId, reverseId: parent.id } };
+                      parent.relation!.reverseId = children.id;
+                      const next = updateView({ ...schema, properties: [...schema.properties, parent, children] }, view.id, {
+                        subItems: parent.id,
+                        hiddenProperties: [...view.hiddenProperties, parent.id],
+                      });
+                      dbApi.setSchema(next);
+                    }}
+                  >
+                    <option value="">Off</option>
+                    {schema.properties
+                      .filter((p) => p.type === "relation" && p.relation?.databaseId === dbApi.db?.id)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          Nested by "{p.name}"
+                        </option>
+                      ))}
+                    <option value="__new">Set up sub-items…</option>
+                  </select>
+                </label>
+              )}
               <p className="menu-desc pad">Drag the edge of a column's header to change its width.</p>
               {view.widths && Object.keys(view.widths).length > 0 && (
                 <button className="link-btn pad" onClick={() => setView({ widths: undefined })}>
@@ -599,6 +632,9 @@ const OPS_BY_TYPE: Record<Property["type"] | "title", FilterOp[]> = {
   date: ["is", "before", "after", "is_empty", "is_not_empty"],
   checkbox: ["checked", "unchecked"],
   formula: ["contains", "is", "is_not", "is_empty", "is_not_empty"],
+  relation: ["contains", "is_not", "is_empty", "is_not_empty"],
+  rollup: ["is", "before", "after", "is_empty", "is_not_empty"],
+  timer: ["before", "after", "is_empty", "is_not_empty"],
 };
 
 const OP_LABELS: Record<FilterOp, string> = {

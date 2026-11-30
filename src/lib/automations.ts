@@ -1,7 +1,8 @@
 // Reminders and automations: deciding when they're due and what they change.
 // No React and no saving here; the store and the scheduler do that.
 import type { Automation, DatabaseSchema, PageMeta, Property, PropertyValue } from "./types.ts";
-import { applyFormulas, effectiveType, run, toPropertyValue, toText, type FVal } from "./formula.ts";
+import { effectiveType, run, toPropertyValue, toText, type FVal } from "./formula.ts";
+import { Computer } from "./compute.ts";
 import { displayText, isDone } from "./query.ts";
 import { formatDate } from "./dates.ts";
 
@@ -51,11 +52,12 @@ export function dueNow(
   allDayTime = "09:00",
 ): Due[] {
   const out: Due[] = [];
+  const calc = new Computer(pages, new Date(now));
   for (const database of Object.values(pages)) {
     if (database.kind !== "database" || database.trashedAt || !database.schema || database.schema.sources) continue;
-    const own = Object.values(pages).filter((r) => r.parentId === database.id && !r.trashedAt);
-    if (!own.length) continue;
-    const { rows, schema } = applyFormulas(own, database.schema, new Date(now));
+    const rows = calc.rows(database.id);
+    if (!rows.length) continue;
+    const schema = calc.schema(database.id);
     const dates = schema.properties.filter((p) => effectiveType(p) === "date");
     const dateAutomations = (schema.automations ?? []).filter((a) => a.enabled && a.trigger.type === "date");
     for (const row of rows) {
@@ -149,13 +151,28 @@ export function runActions(
   schema: DatabaseSchema,
   optionFor: (propId: string, name: string) => string,
   now = new Date(),
-): { props: Record<string, PropertyValue>; messages: string[] } {
+): {
+  props: Record<string, PropertyValue>;
+  messages: string[];
+  creates: { databaseId: string; title: string; linkVia?: string }[];
+  related: { relationId: string; propId: string; formula: string }[];
+} {
   const props: Record<string, PropertyValue> = {};
   const messages: string[] = [];
+  const creates: { databaseId: string; title: string; linkVia?: string }[] = [];
+  const related: { relationId: string; propId: string; formula: string }[] = [];
   let current = row;
   for (const act of a.actions) {
     if (act.type === "notify") {
       messages.push(fillIn(act.message || "{Name}", current, schema));
+      continue;
+    }
+    if (act.type === "createRow") {
+      creates.push({ databaseId: act.databaseId, title: fillIn(act.title || "{Name}", current, schema), linkVia: act.linkVia });
+      continue;
+    }
+    if (act.type === "updateRelated") {
+      related.push({ relationId: act.relationId, propId: act.propId, formula: act.formula });
       continue;
     }
     const p = schema.properties.find((x) => x.id === act.propId);
@@ -173,5 +190,5 @@ export function runActions(
     // Later steps see earlier changes (e.g. set a date, then notify with it).
     current = { ...current, props: { ...current.props, [p.id]: value } };
   }
-  return { props, messages };
+  return { props, messages, creates, related };
 }

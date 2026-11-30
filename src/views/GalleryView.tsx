@@ -11,6 +11,7 @@ import { api } from "../lib/api.ts";
 import { Chip, PropValue } from "../components/PropValue.tsx";
 import type { DatabaseApi } from "../components/useDatabase.ts";
 import { prefillFromFilters } from "./TableView.tsx";
+import { timerProps } from "../components/RelationValue.tsx";
 
 /** The first image in a page body, if any. */
 function firstImage(content: unknown[]): string | null {
@@ -41,7 +42,7 @@ function Preview({ row }: { row: PageMeta }) {
 }
 
 // Checkboxes, choices and dates can be changed right on the card.
-const INTERACTIVE = new Set(["checkbox", "select", "status", "multi_select", "date"]);
+const INTERACTIVE = new Set(["checkbox", "select", "status", "multi_select", "date", "relation", "timer"]);
 
 function Card({ row, view, dbApi, props }: { row: PageMeta; view: View; dbApi: DatabaseApi; props: Property[] }) {
   const { schema, setValue, addOption } = dbApi;
@@ -71,6 +72,7 @@ function Card({ row, view, dbApi, props }: { row: PageMeta; view: View; dbApi: D
                   onChange={(v) => setValue(row.id, p.id, v)}
                   onAddOption={(name) => addOption(p.id, name)}
                   warnOverdue={!isDone(row, schema)}
+                  {...(p.type === "timer" ? timerProps(row.id, p) : {})}
                 />
               </div>
             ))}

@@ -34,6 +34,9 @@ export const TYPE_LABELS: Record<PropertyType, string> = {
   checkbox: "Checkbox",
   url: "URL",
   formula: "Formula",
+  relation: "Relation",
+  rollup: "Rollup",
+  timer: "Time tracking",
 };
 
 export const hasOptions = (t: PropertyType) =>
@@ -106,9 +109,9 @@ export function changeType(
 ): { prop: Property; values: Map<string, PropertyValue> } {
   const values = new Map<string, PropertyValue>();
   const next: Property = { id: prop.id, name: prop.name, type };
-  // Formulas calculate their own values; switching to one clears what was typed in.
-  if (type === "formula") {
-    next.formula = "";
+  // Calculated and linked columns start empty; switching to one clears what was typed in.
+  if (type === "formula" || type === "relation" || type === "rollup" || type === "timer") {
+    if (type === "formula") next.formula = "";
     for (const r of rows) values.set(r.id, null);
     return { prop: next, values };
   }

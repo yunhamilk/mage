@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { ArrowUpRight, Plus, Trash2 } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Plus, Trash2 } from "lucide-react";
 import type { PageMeta, Property, View } from "../lib/types.ts";
 import { isDone } from "../lib/query.ts";
 import { repeatKey } from "../lib/recurrence.ts";
 import { remindKey } from "../lib/automations.ts";
+import { timerProps } from "../components/RelationValue.tsx";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
 import { pageHref } from "../lib/router.ts";
 import { useStore } from "../store.ts";
@@ -17,6 +18,34 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
   // Combined views take their columns from other databases; locked databases keep theirs as they are.
   const fixedColumns = combined || locked;
   const [menu, setMenu] = useState<{ prop: Property; anchor: HTMLElement } | null>(null);
+  const [folded, setFolded] = useState<Set<string>>(new Set());
+  // Sub-items: rows whose "Parent item" is another row here show indented under it.
+  const parentProp = view.subItems ? schema.properties.find((p) => p.id === view.subItems && p.type === "relation") : undefined;
+  const display: { row: PageMeta; depth: number; kids: number }[] = (() => {
+    if (!parentProp) return rows.map((row) => ({ row, depth: 0, kids: 0 }));
+    const here = new Set(rows.map((r) => r.id));
+    const parentOf = (r: PageMeta) => {
+      const ids = r.props[parentProp.id];
+      return Array.isArray(ids) ? ids.find((id) => here.has(id) && id !== r.id) : undefined;
+    };
+    const children = new Map<string, PageMeta[]>();
+    for (const r of rows) {
+      const p = parentOf(r);
+      if (p) children.set(p, [...(children.get(p) ?? []), r]);
+    }
+    const out: { row: PageMeta; depth: number; kids: number }[] = [];
+    const seen = new Set<string>();
+    const walk = (r: PageMeta, depth: number) => {
+      if (seen.has(r.id)) return; // loops (A is B's parent and B is A's) show once
+      seen.add(r.id);
+      const kids = children.get(r.id) ?? [];
+      out.push({ row: r, depth, kids: kids.length });
+      if (!folded.has(r.id)) kids.forEach((k) => walk(k, depth + 1));
+    };
+    rows.filter((r) => !parentOf(r)).forEach((r) => walk(r, 0));
+    rows.forEach((r) => !seen.has(r.id) && walk(r, 0));
+    return out;
+  })();
   const visible = schema.properties.filter((p) => !view.hiddenProperties.includes(p.id));
   const titleHidden = view.hiddenProperties.includes("title");
   const widthOf = (id: string, fallback: number) => view.widths?.[id] ?? fallback;
@@ -96,7 +125,7 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
           </tr>
         </thead>
         <tbody>
-          {rows.map((r, i) => (
+          {display.map(({ row: r, depth, kids }, i) => (
             <tr key={r.id}>
               {view.rowNumbers && <td className="col-num">{i + 1}</td>}
               {titleHidden ? (
@@ -107,7 +136,23 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                 </td>
               ) : (
               <td className="col-title">
-                <div className="title-cell">
+                <div className="title-cell" style={depth ? { paddingLeft: depth * 22 } : undefined}>
+                  {parentProp && (
+                    <button
+                      className={`tree-toggle ${kids && !folded.has(r.id) ? "open" : ""} ${kids ? "" : "hidden"}`}
+                      aria-label={folded.has(r.id) ? "Show sub-items" : "Hide sub-items"}
+                      onClick={() =>
+                        setFolded((f) => {
+                          const n = new Set(f);
+                          if (n.has(r.id)) n.delete(r.id);
+                          else n.add(r.id);
+                          return n;
+                        })
+                      }
+                    >
+                      <ChevronRight size={13} />
+                    </button>
+                  )}
                   {r.icon && <span className="row-icon">{r.icon}</span>}
                   <input
                     className="bare-input title-input"
@@ -123,6 +168,23 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                     }}
                   />
                   <span className="row-actions">
+                    {parentProp && (
+                      <button
+                        className="row-action icon"
+                        title="Add a sub-item"
+                        onClick={() => {
+                          const made = addRow({ [parentProp.id]: [r.id] });
+                          setFolded((f) => {
+                            const n = new Set(f);
+                            n.delete(r.id);
+                            return n;
+                          });
+                          setFocusRow(made.id);
+                        }}
+                      >
+                        <Plus size={13} />
+                      </button>
+                    )}
                     <a className="row-action" href={pageHref(r.id)} title="Open as page">
                       <ArrowUpRight size={13} /> Open
                     </a>
@@ -147,6 +209,7 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                     variant="cell"
                     warnOverdue={!isDone(r, schema)}
                     multiline={view.wrap}
+                    {...(p.type === "timer" && !combined ? timerProps(r.id, p) : {})}
                     {...(p.type === "date" && !combined
                       ? {
                           repeat: r.props[repeatKey(p.id)],

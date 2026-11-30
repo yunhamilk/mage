@@ -4,7 +4,8 @@
 // Editing a cell writes the change back to the row's own database.
 import type { DatabaseSchema, PageMeta, Property, PropertyValue, SelectOption } from "./types.ts";
 import { COLORS, hasOptions } from "./schemaOps.ts";
-import { applyFormulas, effectiveType } from "./formula.ts";
+import { effectiveType } from "./formula.ts";
+import { Computer } from "./compute.ts";
 
 export const SOURCE = "m:source";
 
@@ -33,12 +34,8 @@ export function combine(pages: Record<string, PageMeta>, db: PageMeta): Combined
   const merged = new Map<string, Property>();
   const columns = new Map<string, Map<string, Property>>();
   // Work out each source's formulas first, so merged columns hold real values.
-  const computed = new Map(
-    sources.map((src) => {
-      const own = Object.values(pages).filter((r) => r.parentId === src.id && !r.trashedAt);
-      return [src.id, applyFormulas(own, src.schema!)] as const;
-    }),
-  );
+  const calc = new Computer(pages);
+  const computed = new Map(sources.map((src) => [src.id, { rows: calc.rows(src.id), schema: calc.schema(src.id) }] as const));
   for (const src of sources) {
     for (const p of computed.get(src.id)!.schema.properties) {
       const key = keyOf(p);
