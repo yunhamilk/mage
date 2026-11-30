@@ -4,7 +4,9 @@ import {
   CalendarDays,
   Copy,
   Eye,
+  Download,
   Layers,
+  LayoutGrid,
   Lock,
   Zap,
   EyeOff,
@@ -16,9 +18,9 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { Filter, FilterOp, Property, View, ViewType } from "../lib/types.ts";
+import type { Filter, FilterOp, PageMeta, Property, View, ViewType } from "../lib/types.ts";
 import { TITLE, queryRows } from "../lib/query.ts";
-import { updateView } from "../lib/schemaOps.ts";
+import { removeProperty, updateView } from "../lib/schemaOps.ts";
 import { makeView, newId } from "../lib/templates.ts";
 import { navigate, pageHref } from "../lib/router.ts";
 import { today } from "../lib/dates.ts";
@@ -29,16 +31,20 @@ import { useDatabase, type DatabaseApi } from "../components/useDatabase.ts";
 import { displayTitle, useStore } from "../store.ts";
 import { PageIcon } from "../components/PageIcon.tsx";
 import { AutomationsDialog } from "../components/AutomationsDialog.tsx";
+import { download, fileName, toCsv, toHtml } from "../lib/exporters.ts";
+import { printToPdf } from "../components/exportAll.ts";
 import { TableView, prefillFromFilters } from "./TableView.tsx";
 import { BoardView } from "./BoardView.tsx";
 import { CalendarView } from "./CalendarView.tsx";
+import { GalleryView } from "./GalleryView.tsx";
 
 const VIEW_ICONS: Record<ViewType, typeof Table2> = {
   table: Table2,
   board: SquareKanban,
   calendar: CalendarDays,
+  gallery: LayoutGrid,
 };
-const VIEW_NAMES: Record<ViewType, string> = { table: "Table", board: "Board", calendar: "Calendar" };
+const VIEW_NAMES: Record<ViewType, string> = { table: "Table", board: "Board", calendar: "Calendar", gallery: "Gallery" };
 
 // Which view tab you last had open, per database (remembered in this browser).
 const viewKey = (dbId: string) => `notebook.view.${dbId}`;
@@ -97,10 +103,11 @@ export function DatabaseView({ dbId }: { dbId: string }) {
   return (
     <div className="database">
       <ViewTabs dbApi={dbApi} active={view} onSelect={select} />
-      <Toolbar dbApi={dbApi} view={view} setView={setView} />
+      <Toolbar dbApi={dbApi} view={view} setView={setView} rows={shown} />
       {view.type === "table" && <TableView view={view} rows={shown} dbApi={dbApi} />}
       {view.type === "board" && <BoardView view={view} rows={shown} dbApi={dbApi} />}
       {view.type === "calendar" && <CalendarView view={view} rows={shown} dbApi={dbApi} />}
+      {view.type === "gallery" && <GalleryView view={view} rows={shown} dbApi={dbApi} />}
     </div>
   );
 }
@@ -215,18 +222,22 @@ function Toolbar({
   dbApi,
   view,
   setView,
+  rows,
 }: {
   dbApi: DatabaseApi;
   view: View;
   setView: (p: Partial<View>) => void;
+  rows: PageMeta[];
 }) {
   const { schema, addRow, locked, combined } = dbApi;
   const [automations, setAutomations] = useState(false);
+  const [picking, setPicking] = useState(false);
   const sourcesPop = usePopover();
   const filterPop = usePopover();
   const sortPop = usePopover();
   const propsPop = usePopover();
   const optsPop = usePopover();
+  const exportPop = usePopover();
 
   if (locked)
     return (
@@ -268,11 +279,10 @@ function Toolbar({
       <button className="tool-btn" onClick={(e) => propsPop.toggle(e.currentTarget)}>
         <Eye size={14} /> Properties
       </button>
-      {view.type !== "table" && (
-        <button className="tool-btn" onClick={(e) => optsPop.toggle(e.currentTarget)}>
-          <Settings2 size={14} /> {view.type === "board" ? "Group" : "Calendar"}
-        </button>
-      )}
+      <button className="tool-btn" onClick={(e) => optsPop.toggle(e.currentTarget)}>
+        <Settings2 size={14} />{" "}
+        {view.type === "board" ? "Group" : view.type === "calendar" ? "Calendar" : view.type === "gallery" ? "Gallery" : "Layout"}
+      </button>
       {!combined && (
         <button
           className={`tool-btn ${schema.automations?.some((a) => a.enabled) ? "on" : ""}`}
@@ -283,8 +293,45 @@ function Toolbar({
         </button>
       )}
       {automations && <AutomationsDialog dbApi={dbApi} onClose={() => setAutomations(false)} />}
+      <button className="tool-btn" onClick={(e) => exportPop.toggle(e.currentTarget)}>
+        <Download size={14} /> Export
+      </button>
+      {exportPop.anchor && (
+        <Popover anchor={exportPop.anchor} onClose={exportPop.close} width={280}>
+          <div className="menu-hint">Export this view ({rows.length} rows)</div>
+          <MenuItem
+            onClick={() => {
+              download(`${fileName(dbApi.db?.title ?? "")}.csv`, toCsv(rows, schema, view), "text/csv");
+              exportPop.close();
+            }}
+          >
+            Spreadsheet (.csv)
+            <span className="menu-desc">Opens in Excel, Numbers, Google Sheets</span>
+          </MenuItem>
+          <MenuItem
+            onClick={() => {
+              const title = dbApi.db?.title || "Untitled";
+              download(`${fileName(title)}.html`, toHtml(title, rows, schema, view), "text/html");
+              exportPop.close();
+            }}
+          >
+            Web page (.html)
+            <span className="menu-desc">Share it, or put it on any website to embed</span>
+          </MenuItem>
+          <MenuItem
+            onClick={() => {
+              exportPop.close();
+              setTimeout(printToPdf, 50);
+            }}
+          >
+            PDF
+            <span className="menu-desc">Choose "Save as PDF" in the print window</span>
+          </MenuItem>
+        </Popover>
+      )}
       <span className="spacer" />
       <button
+        hidden={view.hideNew}
         className="btn primary sm"
         onClick={() => navigate(pageHref(addRow(prefillFromFilters(view)).id))}
       >
@@ -353,7 +400,11 @@ function Toolbar({
       )}
 
       {propsPop.anchor && (
-        <Popover anchor={propsPop.anchor} onClose={propsPop.close} width={260}>
+        <Popover anchor={propsPop.anchor} onClose={propsPop.close} width={280}>
+          {picking ? (
+            <PropertyCleanup dbApi={dbApi} onDone={() => setPicking(false)} />
+          ) : (
+          <>
           <div className="menu-hint">Shown in this view</div>
           <MenuItem
             icon={<PropIcon type="title" />}
@@ -390,11 +441,21 @@ function Toolbar({
           {!schema.properties.length && (
             <div className="menu-empty">No properties yet. Add one with + in the table header.</div>
           )}
+          {schema.properties.length > 0 && !combined && (
+            <>
+              <div className="menu-sep" />
+              <MenuItem icon={<Trash2 size={14} />} onClick={() => setPicking(true)}>
+                Delete several properties…
+              </MenuItem>
+            </>
+          )}
+          </>
+          )}
         </Popover>
       )}
 
       {optsPop.anchor && (
-        <Popover anchor={optsPop.anchor} onClose={optsPop.close} width={260}>
+        <Popover anchor={optsPop.anchor} onClose={optsPop.close} width={310}>
           {view.type === "board" && (
             <>
               <div className="menu-hint">Group cards by</div>
@@ -411,6 +472,87 @@ function Toolbar({
                   </MenuItem>
                 ))}
             </>
+          )}
+          {view.type === "table" && (
+            <div className="view-opts">
+              {(
+                [
+                  ["rowNumbers", "Show row numbers (1, 2, 3…)"],
+                  ["wrap", "Wrap text (several lines, bullet points)"],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="row-toggle pad">
+                  <input type="checkbox" checked={view[key] === true} onChange={(e) => setView({ [key]: e.target.checked })} />
+                  {label}
+                </label>
+              ))}
+              <p className="menu-desc pad">Drag the edge of a column's header to change its width.</p>
+              {view.widths && Object.keys(view.widths).length > 0 && (
+                <button className="link-btn pad" onClick={() => setView({ widths: undefined })}>
+                  Reset column widths
+                </button>
+              )}
+            </div>
+          )}
+          {view.type === "gallery" && (
+            <div className="view-opts">
+              <label className="opt-row">
+                <span>Card preview</span>
+                <select
+                  className="select sm"
+                  value={view.cardPreview ?? "content"}
+                  onChange={(e) => setView({ cardPreview: e.target.value as View["cardPreview"] })}
+                >
+                  <option value="content">Page image or text</option>
+                  <option value="none">None</option>
+                </select>
+              </label>
+              <div className="opt-row">
+                <span>Card size</span>
+                <div className="segmented small">
+                  {(["small", "medium", "large"] as const).map((sz) => (
+                    <button key={sz} className={(view.cardSize ?? "medium") === sz ? "active" : ""} onClick={() => setView({ cardSize: sz })}>
+                      {sz[0].toUpperCase() + sz.slice(1)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="opt-row">
+                <span>Layout</span>
+                <div className="segmented small">
+                  {(["grid", "waterfall"] as const).map((l) => (
+                    <button key={l} className={(view.galleryLayout ?? "grid") === l ? "active" : ""} onClick={() => setView({ galleryLayout: l })}>
+                      {l === "grid" ? "Grid" : "Waterfall"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className="opt-row">
+                <span>Group by</span>
+                <select className="select sm" value={view.groupBy ?? ""} onChange={(e) => setView({ groupBy: e.target.value || undefined })}>
+                  <option value="">Nothing</option>
+                  {schema.properties
+                    .filter((p) => p.type === "select" || p.type === "status")
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {(
+                [
+                  ["hideIcons", "Hide page icons"],
+                  ["detailsOnHover", "Show details only on hover"],
+                  ["hideNew", 'Hide the "New" buttons'],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="row-toggle pad">
+                  <input type="checkbox" checked={view[key] === true} onChange={(e) => setView({ [key]: e.target.checked })} />
+                  {label}
+                </label>
+              ))}
+            </div>
           )}
           {view.type === "calendar" && (
             <>
@@ -637,6 +779,66 @@ function SourcePicker({ dbApi }: { dbApi: DatabaseApi }) {
           </label>
         </>
       )}
+    </div>
+  );
+}
+
+/** Tick many properties and delete them in one go (or every hidden one). */
+function PropertyCleanup({ dbApi, onDone }: { dbApi: DatabaseApi; onDone: () => void }) {
+  const { schema, setSchema } = dbApi;
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [q, setQ] = useState("");
+  const hiddenEverywhere = schema.properties.filter((p) => schema.views.every((v) => v.hiddenProperties.includes(p.id)));
+  const shown = schema.properties.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const toggle = (id: string) =>
+    setChosen((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  return (
+    <div className="cleanup">
+      <input className="input" autoFocus placeholder="Find properties…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="cleanup-actions">
+        <button className="link-btn" onClick={() => setChosen(new Set([...chosen, ...shown.map((p) => p.id)]))}>
+          Select all{q ? " shown" : ""}
+        </button>
+        {hiddenEverywhere.length > 0 && (
+          <button className="link-btn" onClick={() => setChosen(new Set(hiddenEverywhere.map((p) => p.id)))}>
+            Select hidden ones ({hiddenEverywhere.length})
+          </button>
+        )}
+        <button className="link-btn" onClick={() => setChosen(new Set())}>
+          Clear
+        </button>
+      </div>
+      <div className="cleanup-list">
+        {shown.map((p) => (
+          <label key={p.id} className="row-toggle pad">
+            <input type="checkbox" checked={chosen.has(p.id)} onChange={() => toggle(p.id)} />
+            <PropIcon type={p.type} /> {p.name}
+          </label>
+        ))}
+      </div>
+      <div className="cleanup-foot">
+        <button className="btn ghost sm" onClick={onDone}>
+          Back
+        </button>
+        <button
+          className="btn sm danger-solid"
+          disabled={!chosen.size}
+          onClick={() => {
+            if (!confirm(`Delete ${chosen.size} ${chosen.size === 1 ? "property" : "properties"}? Their values will be lost.`)) return;
+            let next = schema;
+            for (const id of chosen) next = removeProperty(next, id);
+            setSchema(next);
+            onDone();
+          }}
+        >
+          Delete {chosen.size || ""}
+        </button>
+      </div>
     </div>
   );
 }

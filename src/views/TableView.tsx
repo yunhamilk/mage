@@ -19,6 +19,30 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
   const [menu, setMenu] = useState<{ prop: Property; anchor: HTMLElement } | null>(null);
   const visible = schema.properties.filter((p) => !view.hiddenProperties.includes(p.id));
   const titleHidden = view.hiddenProperties.includes("title");
+  const widthOf = (id: string, fallback: number) => view.widths?.[id] ?? fallback;
+  // Drag a column header's right edge to make it any width (no minimum beyond 48px).
+  const startResize = (e: React.PointerEvent, id: string, current: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const x0 = e.clientX;
+    const th = (e.currentTarget as HTMLElement).parentElement!;
+    let w = current;
+    const move = (ev: PointerEvent) => {
+      w = Math.max(48, Math.round(current + ev.clientX - x0));
+      th.style.width = th.style.minWidth = th.style.maxWidth = `${w}px`;
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setSchema(updateView(schema, view.id, { widths: { ...view.widths, [id]: w } }));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const sized = (id: string, fallback: number) => {
+    const w = widthOf(id, fallback);
+    return { width: w, minWidth: w, maxWidth: w };
+  };
   const [focusRow, setFocusRow] = useState<string | null>(null);
 
   const addProperty = (anchor: HTMLElement) => {
@@ -29,20 +53,22 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
 
   return (
     <div className="table-wrap">
-      <table className="db-table">
+      <table className={`db-table ${view.wrap ? "wrap" : ""}`}>
         <thead>
           <tr>
+            {view.rowNumbers && <th className="col-num">#</th>}
             {titleHidden ? (
               <th className="col-open" />
             ) : (
-              <th className="col-title">
+              <th className="col-title" style={sized("title", 300)}>
                 <span className="th-inner">
                   <PropIcon type="title" /> Name
                 </span>
+                <span className="col-resize" onPointerDown={(e) => startResize(e, "title", widthOf("title", 300))} />
               </th>
             )}
             {visible.map((p) => (
-              <th key={p.id}>
+              <th key={p.id} style={sized(p.id, 190)}>
                 {fixedColumns ? (
                   <span className="th-inner" title={combined ? "Edit this column in its own database" : "Unlock to edit columns"}>
                     <PropIcon type={p.type} /> <span className="th-name">{p.name}</span>
@@ -52,6 +78,7 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                     <PropIcon type={p.type} /> <span className="th-name">{p.name}</span>
                   </button>
                 )}
+                <span className="col-resize" onPointerDown={(e) => startResize(e, p.id, widthOf(p.id, 190))} />
               </th>
             ))}
             <th className="col-add">
@@ -69,8 +96,9 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
+          {rows.map((r, i) => (
             <tr key={r.id}>
+              {view.rowNumbers && <td className="col-num">{i + 1}</td>}
               {titleHidden ? (
                 <td className="col-open">
                   <a className="open-only" href={pageHref(r.id)} title={r.title || "Open"}>
@@ -118,6 +146,7 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                     onAddOption={(name) => addOption(p.id, name)}
                     variant="cell"
                     warnOverdue={!isDone(r, schema)}
+                    multiline={view.wrap}
                     {...(p.type === "date" && !combined
                       ? {
                           repeat: r.props[repeatKey(p.id)],

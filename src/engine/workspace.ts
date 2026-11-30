@@ -5,7 +5,7 @@ import type { Storage } from "./storage.ts";
 import { askToKeepData, browserStorage } from "./browserStorage.ts";
 import { pickFolder, reconnectFolder, savedFolder } from "./folderStorage.ts";
 import { desktopBridge, desktopStorage } from "./desktopStorage.ts";
-import { applyAccent } from "../lib/palette.ts";
+import { applyAccent, applyFont } from "../lib/palette.ts";
 
 const CHOICE_KEY = "notebook.storage"; // "browser" | "folder"
 
@@ -41,6 +41,7 @@ function writeChoice(c: "browser" | "folder") {
 async function use(storage: Storage, withStarterPages = true) {
   current = await Notebook.open(storage, withStarterPages ? seed : undefined);
   applyAccent(current.getSetting<string>("theme.accent"));
+  applyFont(current.getSetting<string>("theme.font"));
   if (!listening) {
     listening = true;
     // Pick up changes from other apps using the same folder whenever you come back to this window.

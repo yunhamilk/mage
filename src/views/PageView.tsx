@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Ellipsis, FileText, History, Lock, LockOpen, MoveHorizontal, Network, Plus, Smile, Trash2 } from "lucide-react";
+import { Ellipsis, FileDown, FileText, History, Lock, LockOpen, MoveHorizontal, Network, Plus, Smile, Trash2 } from "lucide-react";
 import { ancestors, displayTitle, isRow, sidebarChildren, useStore } from "../store.ts";
 import { PageIcon } from "../components/PageIcon.tsx";
 import { isDone } from "../lib/query.ts";
@@ -18,6 +18,8 @@ import { useDatabase } from "../components/useDatabase.ts";
 import { Editor } from "../components/Editor.tsx";
 import { DatabaseView } from "./DatabaseView.tsx";
 import { HistoryDialog } from "../components/HistoryDialog.tsx";
+import { pageMarkdown, printToPdf } from "../components/exportAll.ts";
+import { download, fileName } from "../lib/exporters.ts";
 import { notebook } from "../engine/workspace.ts";
 
 export function PageView({ id }: { id: string }) {
@@ -41,7 +43,9 @@ export function PageView({ id }: { id: string }) {
 
   const crumbs = ancestors(pages, id);
   const row = isRow(page, pages);
-  const children = page.kind === "page" ? sidebarChildren(pages, id) : [];
+  const shownInline = new Set(notebook().linksFrom(id));
+  // Databases already shown in the page don't need listing again at the bottom.
+  const children = page.kind === "page" ? sidebarChildren(pages, id).filter((c) => !(c.kind === "database" && shownInline.has(c.id))) : [];
   const locked = page.locked === true;
   const fullByDefault = notebook().getSetting<boolean>("layout.fullWidth") === true;
   const wide = page.kind === "database" || (page.fullWidth ?? fullByDefault);
@@ -111,6 +115,26 @@ export function PageView({ id }: { id: string }) {
             <MenuItem icon={<Network size={14} />} onClick={() => navigate(`#/graph?focus=${id}`)}>
               Show in graph
             </MenuItem>
+            <MenuItem
+              icon={<FileDown size={14} />}
+              onClick={() => {
+                menuPop.close();
+                setTimeout(printToPdf, 50);
+              }}
+            >
+              Export as PDF
+            </MenuItem>
+            {page.kind === "page" && (
+              <MenuItem
+                icon={<FileDown size={14} />}
+                onClick={() => {
+                  download(`${fileName(page.title)}.md`, pageMarkdown(id), "text/markdown");
+                  menuPop.close();
+                }}
+              >
+                Export as Markdown
+              </MenuItem>
+            )}
             <div className="menu-sep" />
             <MenuItem
               danger

@@ -84,6 +84,11 @@ export interface View {
   cardSize?: "small" | "medium" | "large";
   hideNew?: boolean; // hide the "+ New" buttons
   hideIcons?: boolean;
+  galleryLayout?: "grid" | "waterfall"; // waterfall = cards keep their own height, like Pinterest
+  // table
+  rowNumbers?: boolean; // a 1, 2, 3… column
+  wrap?: boolean; // cells show all their text, several lines and bullet points
+  widths?: Record<string, number>; // column widths in pixels (by property id, or "title")
   detailsOnHover?: boolean; // show properties only when the pointer is over the card
 }
 

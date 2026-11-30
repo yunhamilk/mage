@@ -19,16 +19,18 @@ import {
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import "@blocknote/core/fonts/inter.css";
 import "@blocknote/mantine/style.css";
-import { CircleCheck, FileText, Link2, PenTool, Plus } from "lucide-react";
+import { CircleCheck, FileText, Link2, ListChecks, PenTool, Plus, Table2, TableProperties } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { ancestors, displayTitle, useStore } from "../store.ts";
 import { useTheme } from "./theme.ts";
 import { DrawingBlock } from "./blocks/Drawing.tsx";
 import { TaskBlock, defaultTaskDatabase } from "./blocks/Task.tsx";
+import { InlineDatabaseBlock } from "./blocks/InlineDatabase.tsx";
+import { TEMPLATES } from "../lib/templates.ts";
 import { createRowIn } from "./useDatabase.ts";
 
 const schema = BlockNoteSchema.create({
-  blockSpecs: { ...defaultBlockSpecs, drawing: DrawingBlock(), task: TaskBlock() },
+  blockSpecs: { ...defaultBlockSpecs, drawing: DrawingBlock(), task: TaskBlock(), database: InlineDatabaseBlock() },
 });
 type Editor = typeof schema.BlockNoteEditor;
 
@@ -94,7 +96,7 @@ function EditorInner({ pageId, initial, readOnly }: { pageId: string; initial: u
     >
       <SuggestionMenuController
         triggerCharacter="/"
-        getItems={async (q) => filterSuggestionItems(withExtras(getDefaultReactSlashMenuItems(editor), slashItems(editor)), q)}
+        getItems={async (q) => filterSuggestionItems(withExtras(getDefaultReactSlashMenuItems(editor), slashItems(editor, pageId)), q)}
       />
       <SuggestionMenuController triggerCharacter="@" getItems={async (q) => pageLinkItems(editor, pageId, q)} />
     </BlockNoteView>
@@ -112,12 +114,48 @@ function withExtras(items: DefaultReactSuggestionItem[], extras: DefaultReactSug
   return out;
 }
 
-function slashItems(editor: Editor): DefaultReactSuggestionItem[] {
+/** Makes a new database inside this page (from a template) and puts it in the page. */
+function insertDatabase(editor: Editor, here: string, templateId: string) {
+  const t = TEMPLATES.find((x) => x.id === templateId)!;
+  const { page, rows } = t.build();
+  const { create } = useStore.getState();
+  const db = create({ ...page, parentId: here, title: page.title || "" });
+  for (const r of rows) create(r);
+  insertOrUpdateBlockForSlashMenu(editor, { type: "database", props: { dbId: db.id } });
+}
+
+function slashItems(editor: Editor, here: string): DefaultReactSuggestionItem[] {
   return [
+    {
+      title: "Database",
+      subtext: "A table in this page; switch to board, calendar or gallery",
+      aliases: ["database", "table", "db", "inline", "board", "spreadsheet"],
+      group: "Databases",
+      icon: <Table2 size={18} />,
+      onItemClick: () => insertDatabase(editor, here, "empty"),
+    },
+    {
+      title: "To-do list database",
+      subtext: "Tasks with status, due date and priority, in this page",
+      aliases: ["todo", "tasks", "database"],
+      group: "Databases",
+      icon: <ListChecks size={18} />,
+      onItemClick: () => insertDatabase(editor, here, "todo"),
+    },
+    {
+      title: "Linked database",
+      subtext: "Show a database you already have, here",
+      aliases: ["linked", "view", "existing", "database"],
+      group: "Databases",
+      icon: <TableProperties size={18} />,
+      onItemClick: () => {
+        insertOrUpdateBlockForSlashMenu(editor, { type: "database", props: { dbId: "" } });
+      },
+    },
     {
       title: "Task",
       subtext: "A to-do that's also a row in a database",
-      aliases: ["todo", "to-do", "task", "action", "database"],
+      aliases: ["todo", "to-do", "task", "action"],
       group: "Basic blocks",
       icon: <CircleCheck size={18} />,
       onItemClick: () => {

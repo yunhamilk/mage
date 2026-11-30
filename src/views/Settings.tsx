@@ -14,16 +14,18 @@ import { linksSupported } from "../lib/calendar/links.ts";
 import { refreshCalendars, useCalendarStatus } from "../components/useCalendar.ts";
 import { setThemePref, useThemePref, type ThemePref } from "../components/theme.ts";
 import { displayTitle, useStore } from "../store.ts";
+import { exportEverything } from "../components/exportAll.ts";
 import { taskDatabases } from "../components/blocks/Task.tsx";
 import { askNotificationPermission, notificationPermission, notify } from "../lib/notify.ts";
 import { CalendarLinks } from "./CalendarLinks.tsx";
 import { Plus, X } from "lucide-react";
-import { ACCENTS, PRESETS, applyAccent } from "../lib/palette.ts";
+import { ACCENTS, PRESETS, applyAccent, applyFont } from "../lib/palette.ts";
 import { ColorSwatch, addMyColor, myColors } from "../components/ColorPicker.tsx";
 
 export function Settings() {
   const pref = useThemePref();
   const [fullWidth, setFullWidth] = useState(() => notebook().getSetting<boolean>("layout.fullWidth") === true);
+  const [font, setFont] = useState(() => notebook().getSetting<string>("theme.font"));
   return (
     <div className="simple-page">
       <h1>Settings</h1>
@@ -38,6 +40,31 @@ export function Settings() {
               {t === "system" ? "Match system" : t[0].toUpperCase() + t.slice(1)}
             </button>
           ))}
+        </div>
+        <div className="setting-row">
+          <span>Font for page text</span>
+          <div className="segmented">
+            {(
+              [
+                ["default", "Default"],
+                ["serif", "Serif"],
+                ["mono", "Mono"],
+              ] as const
+            ).map(([f, label]) => (
+              <button
+                key={f}
+                className={(font ?? "default") === f ? "active" : ""}
+                style={{ fontFamily: f === "serif" ? "Georgia, serif" : f === "mono" ? "ui-monospace, Menlo, monospace" : undefined }}
+                onClick={() => {
+                  notebook().setSetting("theme.font", f === "default" ? null : f);
+                  applyFont(f);
+                  setFont(f);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
         <label className="setting-row">
           <span>Full width pages (each page can still change it in its ••• menu)</span>
@@ -363,6 +390,9 @@ function StorageSettings() {
         </button>
         <button className="btn" disabled={!!busy} onClick={() => fileInput.current?.click()}>
           Restore from backup
+        </button>
+        <button className="btn" disabled={!!busy} onClick={() => run("export", exportEverything)}>
+          {busy === "export" ? "Preparing…" : "Export everything (Markdown + CSV)"}
         </button>
         {kind === "browser" && canUseFolders() && (
           <button

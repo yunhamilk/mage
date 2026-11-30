@@ -364,6 +364,7 @@ export class Notebook {
           // Task blocks point at their database row.
           const props = o.props as Record<string, unknown> | undefined;
           if (o.type === "task" && typeof props?.rowId === "string" && props.rowId) out.add(props.rowId);
+          if (o.type === "database" && typeof props?.dbId === "string" && props.dbId && props.dbId !== id) out.add(props.dbId);
           for (const k of ["content", "children", "rows", "cells"]) if (k in o) walk(o[k]);
         }
       };

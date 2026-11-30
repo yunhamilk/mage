@@ -1,5 +1,5 @@
 // Shows and edits one property value (a table cell, a card line, or a row-page field).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Bell, Check, ExternalLink, Repeat, X } from "lucide-react";
 import { REMIND_OPTIONS } from "../lib/automations.ts";
 import { REPEAT_LABELS, type Repeat as RepeatKind } from "../lib/recurrence.ts";
@@ -21,6 +21,8 @@ interface Props {
   /** Date columns in a database row: how the date repeats, and how to change it. */
   repeat?: PropertyValue;
   onRepeat?: (v: string | null) => void;
+  /** Text columns: allow several lines and bullet points (rows' pages, and tables with "Wrap text"). */
+  multiline?: boolean;
   /** Date columns: minutes before the date to remind you (null = no reminder). */
   remind?: PropertyValue;
   onRemind?: (minutes: number | null) => void;
@@ -53,7 +55,9 @@ export function PropValue(props: Props) {
     case "text":
     case "number":
     case "url":
-      return variant === "card" ? <CardText {...props} /> : <TextInput {...props} />;
+      if (variant === "card") return <CardText {...props} />;
+      if (prop.type === "text" && (props.multiline || variant === "panel")) return <MultilineText {...props} />;
+      return <TextInput {...props} />;
     case "checkbox":
       return (
         <label className="checkbox-wrap" onClick={(e) => e.stopPropagation()}>
@@ -139,6 +143,83 @@ function TextInput({ prop, value, onChange, variant }: Props) {
           <ExternalLink size={13} />
         </a>
       )}
+    </div>
+  );
+}
+
+/**
+ * Text that can have several lines and bullet points. Type "- " at the start of a line for a bullet;
+ * Enter continues the list (Enter on an empty bullet ends it); Shift+Enter adds a plain new line.
+ */
+function MultilineText({ value, onChange, variant }: Props) {
+  const [draft, setDraft] = useState(value === null ? "" : String(value));
+  const focused = useRef(false);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  // Where the cursor should go after we change the text ourselves (new bullet, end of list).
+  const caretAfter = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focused.current) setDraft(value === null ? "" : String(value));
+  }, [value]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "0";
+    el.style.height = el.scrollHeight + "px";
+    // Put the cursor back before the next key is typed.
+    if (caretAfter.current !== null) {
+      el.setSelectionRange(caretAfter.current, caretAfter.current);
+      caretAfter.current = null;
+    }
+  }, [draft]);
+  const update = (s: string) => {
+    // "- " or "* " at the start of a line becomes a bullet.
+    const next = s.replace(/^([ \t]*)[-*] /gm, "$1• ");
+    setDraft(next);
+    onChange(next === "" ? null : next);
+    return next;
+  };
+  return (
+    <div className={`text-value multiline ${variant}`}>
+      <textarea
+        ref={ref}
+        rows={1}
+        className="bare-input multiline-input"
+        value={draft}
+        placeholder={variant === "panel" ? "Empty" : ""}
+        onFocus={() => (focused.current = true)}
+        onBlur={() => (focused.current = false)}
+        onChange={(e) => {
+          // Turning "- " into "• " keeps the same length, so the cursor stays where it was.
+          if (/^[ \t]*[-*] /m.test(e.target.value)) caretAfter.current = e.target.selectionStart;
+          update(e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.shiftKey) return;
+          const el = e.currentTarget;
+          const start = el.selectionStart;
+          const lineStart = draft.lastIndexOf("\n", start - 1) + 1;
+          const line = draft.slice(lineStart, start);
+          const bullet = line.match(/^([ \t]*)• /);
+          if (!bullet) {
+            e.preventDefault();
+            el.blur();
+            return;
+          }
+          e.preventDefault();
+          let next: string;
+          let caret: number;
+          if (line.trim() === "•") {
+            // Enter on an empty bullet ends the list.
+            next = draft.slice(0, lineStart) + draft.slice(start);
+            caret = lineStart;
+          } else {
+            next = draft.slice(0, start) + "\n" + bullet[0] + draft.slice(el.selectionEnd);
+            caret = start + 1 + bullet[0].length;
+          }
+          caretAfter.current = caret;
+          update(next);
+        }}
+      />
     </div>
   );
 }

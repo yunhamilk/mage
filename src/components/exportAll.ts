@@ -1,0 +1,82 @@
+// "Export everything": every page as a Markdown file and every database as a CSV, in folders
+// that follow your sidebar. Plain files that any app can open, now and in twenty years.
+import { BlockNoteEditor, type PartialBlock } from "@blocknote/core";
+import { strToU8, zipSync } from "fflate";
+import { notebook } from "../engine/workspace.ts";
+import { applyFormulas } from "../lib/formula.ts";
+import { download, fileName, toCsv } from "../lib/exporters.ts";
+import { today } from "../lib/dates.ts";
+import type { PageMeta } from "../lib/types.ts";
+
+let editor: BlockNoteEditor | null = null;
+
+/** A page body as Markdown (some special blocks, like drawings, become a short note). */
+export function pageMarkdown(id: string): string {
+  const nb = notebook();
+  const page = nb.getPage(id);
+  editor ??= BlockNoteEditor.create();
+  const blocks = (nb.getContent(id) ?? []).map((b) => {
+    const t = (b as { type?: string }).type;
+    if (t === "drawing") return { type: "paragraph", content: "[Drawing]" };
+    if (t === "task") return { type: "paragraph", content: `[Task: ${nb.getPage(String((b as { props: { rowId: string } }).props.rowId))?.title ?? ""}]` };
+    if (t === "database") return { type: "paragraph", content: `[Database: ${nb.getPage(String((b as { props: { dbId: string } }).props.dbId))?.title ?? ""}]` };
+    return b;
+  });
+  let md = "";
+  try {
+    md = editor.blocksToMarkdownLossy(blocks as PartialBlock[]);
+  } catch {
+    md = nb.textOf(id);
+  }
+  return `# ${page?.title || "Untitled"}\n\n${md}`;
+}
+
+export async function exportEverything() {
+  const nb = notebook();
+  await nb.save();
+  const pages = nb.listPages().filter((p) => !p.trashedAt);
+  const byParent = new Map<string | null, PageMeta[]>();
+  for (const p of pages) byParent.set(p.parentId, [...(byParent.get(p.parentId) ?? []), p]);
+  const files: Record<string, Uint8Array> = {};
+  const used = new Set<string>();
+  const unique = (path: string) => {
+    let p = path;
+    for (let i = 2; used.has(p.toLowerCase()); i++) p = path.replace(/(\.[a-z]+)?$/, ` ${i}$1`);
+    used.add(p.toLowerCase());
+    return p;
+  };
+
+  const walk = (parentId: string | null, folder: string) => {
+    for (const p of byParent.get(parentId) ?? []) {
+      const name = fileName(p.title);
+      if (p.kind === "database" && p.schema) {
+        const rows = (byParent.get(p.id) ?? []).sort((a, b) => a.position - b.position);
+        const { rows: computed, schema } = applyFormulas(rows, p.schema);
+        files[unique(`${folder}${name}.csv`)] = strToU8(toCsv(computed, schema));
+        // Each row's own page text, next to the CSV.
+        for (const r of rows) {
+          if (nb.textOf(r.id).trim() || (nb.getContent(r.id) ?? []).length)
+            files[unique(`${folder}${name}/${fileName(r.title)}.md`)] = strToU8(pageMarkdown(r.id));
+        }
+      } else {
+        files[unique(`${folder}${name}.md`)] = strToU8(pageMarkdown(p.id));
+        if (byParent.get(p.id)?.length) walk(p.id, `${folder}${name}/`);
+      }
+    }
+  };
+  walk(null, "");
+  for (const name of await nb.storage.listFiles()) {
+    if (!name.startsWith("uploads/")) continue;
+    const blob = await nb.storage.readFile(name);
+    if (blob) files[name] = new Uint8Array(await blob.arrayBuffer());
+  }
+  files["README.txt"] = strToU8(
+    "Exported from Notebook.\n\nPages are Markdown (.md) files; databases are spreadsheets (.csv) that open in Excel, Numbers or Google Sheets.\nImages are in uploads/.\nFor a copy you can restore into Notebook, use Settings → Download backup instead.\n",
+  );
+  download(`Notebook export ${today()}.zip`, zipSync(files) as BlobPart, "application/zip");
+}
+
+/** Prints the current page (choose "Save as PDF" in the print window). */
+export function printToPdf() {
+  window.print();
+}

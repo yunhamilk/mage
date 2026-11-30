@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Repeat } from "lucide-react";
-import { repeatKey } from "../lib/recurrence.ts";
+import { REPEAT_LABELS, nextDate, repeatKey, type Repeat as RepeatKind } from "../lib/recurrence.ts";
 import type { PageMeta, View } from "../lib/types.ts";
 import { isDone } from "../lib/query.ts";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
@@ -51,6 +51,23 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
       );
     return m;
   }, [rows, dateProp, endProp]);
+
+  // Repeating items also show on their later dates (faded), e.g. a yearly birthday every year.
+  const repeatsByDay = useMemo(() => {
+    const m = new Map<string, PageMeta[]>();
+    if (!dateProp) return m;
+    const last = days[days.length - 1];
+    for (const r of rows) {
+      const v = r.props[dateProp.id];
+      const every = r.props[repeatKey(dateProp.id)];
+      if (typeof v !== "string" || !v || typeof every !== "string" || !(every in REPEAT_LABELS)) continue;
+      let next = nextDate(v, every as RepeatKind);
+      for (let i = 0; i < 400 && dayOf(next) <= last; i++, next = nextDate(next, every as RepeatKind)) {
+        if (dayOf(next) >= days[0]) m.set(dayOf(next), [...(m.get(dayOf(next)) ?? []), { ...r, props: { ...r.props, [dateProp.id]: next } }]);
+      }
+    }
+    return m;
+  }, [rows, dateProp, days]);
 
   const eventsByDay = useMemo(() => {
     const m = new Map<string, typeof events>();
@@ -202,6 +219,21 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
                   >
                     {r.icon && <span>{r.icon}</span>}
                     {r.props[repeatKey(dateProp.id)] && <Repeat size={11} className="cal-repeat" />}
+                    {time && <span className="cal-time">{formatTime(time)}</span>}
+                    <span className="cal-label">{r.title || "Untitled"}</span>
+                  </div>
+                );
+              })}
+              {(repeatsByDay.get(d) ?? []).map((r) => {
+                const time = timeOf(String(r.props[dateProp.id]));
+                return (
+                  <div
+                    key={`${r.id}-repeat`}
+                    className="cal-item repeat-ghost"
+                    title={`Repeats ${REPEAT_LABELS[r.props[repeatKey(dateProp.id)] as RepeatKind].toLowerCase()}`}
+                    onClick={() => navigate(pageHref(r.id))}
+                  >
+                    <Repeat size={11} className="cal-repeat" />
                     {time && <span className="cal-time">{formatTime(time)}</span>}
                     <span className="cal-label">{r.title || "Untitled"}</span>
                   </div>

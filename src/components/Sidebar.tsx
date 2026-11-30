@@ -186,8 +186,11 @@ export function Sidebar({ route, onSearch }: { route: Route; onSearch: () => voi
           />
         ))}
         {!top.length && <div className="side-empty">No pages yet</div>}
-        <button className="side-link subtle" onClick={(e) => newPop.toggle(e.currentTarget)}>
+        <button className="side-link subtle" onClick={() => createAndOpen(null)}>
           <Plus size={16} /> New page
+        </button>
+        <button className="side-link subtle" onClick={(e) => newPop.toggle(e.currentTarget)}>
+          <Table2 size={16} /> New database…
         </button>
       </div>
 

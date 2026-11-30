@@ -1,7 +1,7 @@
 // A task inside any page that is also a row in a database you choose (e.g. Tasks).
 // Ticking it, renaming it or changing its date here changes the row, and the other way round,
 // because it's the same row shown in two places. The row's page lists this page under "Linked from".
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { createReactBlockSpec } from "@blocknote/react";
 import { ArrowUpRight, CircleAlert } from "lucide-react";
 import { useStore, displayTitle } from "../../store.ts";
@@ -55,23 +55,12 @@ function TaskView({
   onRemove: () => void;
 }) {
   const pages = useStore((s) => s.pages);
-  const wrap = useRef<HTMLDivElement>(null);
   const [remember, setRemember] = useState(true);
-
-  // Typing in the task's own boxes shouldn't also go to the page editor around it.
-  useEffect(() => {
-    const el = wrap.current;
-    if (!el) return;
-    const stop = (e: Event) => e.stopPropagation();
-    const kinds = ["keydown", "keypress", "keyup", "beforeinput", "input", "paste", "mousedown"];
-    kinds.forEach((k) => el.addEventListener(k, stop));
-    return () => kinds.forEach((k) => el.removeEventListener(k, stop));
-  }, []);
 
   if (!rowId) {
     const dbs = taskDatabases(pages);
     return (
-      <div ref={wrap} className="task-block choosing" contentEditable={false}>
+      <div className="task-block choosing" contentEditable={false}>
         <div className="task-choose-title">Add this task to which database?</div>
         {dbs.length === 0 && <div className="muted small">Make a database first (+ → To-do list).</div>}
         <div className="task-choose-list">
@@ -103,7 +92,7 @@ function TaskView({
   const db = row?.parentId ? pages[row.parentId] : undefined;
   if (!row || row.trashedAt || !db?.schema) {
     return (
-      <div ref={wrap} className="task-block missing" contentEditable={false}>
+      <div className="task-block missing" contentEditable={false}>
         <CircleAlert size={14} /> This task was deleted.
         {editable && (
           <button className="link-btn" onClick={onRemove}>
@@ -117,7 +106,7 @@ function TaskView({
   const done = isDone(row, schema);
   const date = schema.properties.find((p) => p.type === "date");
   return (
-    <div ref={wrap} className={`task-block ${done ? "done" : ""}`} contentEditable={false}>
+    <div className={`task-block ${done ? "done" : ""}`} contentEditable={false}>
       <input
         type="checkbox"
         className="checkbox task-check"
