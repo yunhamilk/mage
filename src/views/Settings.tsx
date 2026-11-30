@@ -37,7 +37,8 @@ import { taskDatabases } from "../components/blocks/Task.tsx";
 import { askNotificationPermission, notificationPermission, notify } from "../lib/notify.ts";
 import { CalendarLinks } from "./CalendarLinks.tsx";
 import { Lock, LockOpen, Plus, X } from "lucide-react";
-import { ACCENTS, PRESETS, applyAccent, applyFont } from "../lib/palette.ts";
+import { ACCENTS, PRESETS, applyAccent } from "../lib/palette.ts";
+import { FontSettings } from "../components/FontSettings.tsx";
 import { ColorSwatch, addMyColor, myColors } from "../components/ColorPicker.tsx";
 import { ThemeColorEditor } from "../components/ThemeColorEditor.tsx";
 import { canConnectSheets, connectSheets } from "../components/sheetCells.ts";
@@ -46,7 +47,6 @@ export function Settings() {
   const pref = useThemePref();
   const textSize = useTextSize();
   const [fullWidth, setFullWidth] = useState(() => notebook().getSetting<boolean>("layout.fullWidth") !== false);
-  const [font, setFont] = useState(() => notebook().getSetting<string>("theme.font"));
   return (
     <div className="simple-page">
       <h1>Settings</h1>
@@ -77,31 +77,7 @@ export function Settings() {
             ))}
           </div>
         </div>
-        <div className="setting-row">
-          <span>Font for page text</span>
-          <div className="segmented">
-            {(
-              [
-                ["default", "Default"],
-                ["serif", "Serif"],
-                ["mono", "Mono"],
-              ] as const
-            ).map(([f, label]) => (
-              <button
-                key={f}
-                className={(font ?? "default") === f ? "active" : ""}
-                style={{ fontFamily: f === "serif" ? "Georgia, serif" : f === "mono" ? "ui-monospace, Menlo, monospace" : undefined }}
-                onClick={() => {
-                  notebook().setSetting("theme.font", f === "default" ? null : f);
-                  applyFont(f);
-                  setFont(f);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <FontSettings />
         <label className="setting-row">
           <span>Full width pages (each page can still change it in its ••• menu)</span>
           <span className="switch">

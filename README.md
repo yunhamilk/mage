@@ -108,7 +108,7 @@ it instead* on the welcome screen and choose the .zip.
   conditions, open a page or link, add a to-do/line below the button, notify you, or ask "Are you sure?"
 - **Formulas across relations**: `prop("Tasks").filter(current.prop("Done")).map(current.prop("Hours")).sum()`,
   plus `sum`, `average`, `median`, `variance`, `stdev`, `first`, `join`, `unique`…
-- **Trash** with restore, light/dark mode, text size (Small to Extra large, per device), page font, `⌘\` toggles the sidebar
+- **Trash** with restore, light/dark mode, text size (Small to Extra large, per device), font (Default, System, Serif, Rounded, Mono, or any font on your computer; for pages or, with "Change all text to this font", everything), `⌘\` toggles the sidebar
 - **Full width** by default (Settings or each page's ••• can switch it); the desktop app opens filling
   the screen and remembers its size
 

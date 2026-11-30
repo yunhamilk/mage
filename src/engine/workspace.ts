@@ -5,7 +5,8 @@ import type { Storage } from "./storage.ts";
 import { askToKeepData, browserStorage } from "./browserStorage.ts";
 import { pickFolder, reconnectFolder, savedFolder } from "./folderStorage.ts";
 import { desktopBridge, desktopStorage } from "./desktopStorage.ts";
-import { applyAccent, applyFont } from "../lib/palette.ts";
+import { applyAccent } from "../lib/palette.ts";
+import { applyFont } from "../lib/fonts.ts";
 import { SETTING as COLORS_SETTING, applyThemeColors } from "../lib/themeColors.ts";
 
 const CHOICE_KEY = "notebook.storage"; // "browser" | "folder"
@@ -42,7 +43,7 @@ function writeChoice(c: "browser" | "folder") {
 /** The accent, font and your own colors from Settings. */
 function applyLooks(nb: Notebook) {
   applyAccent(nb.getSetting<string>("theme.accent"));
-  applyFont(nb.getSetting<string>("theme.font"));
+  applyFont(nb.getSetting("theme.font"), nb.getSetting("theme.fontCustom"), nb.getSetting("theme.fontAll"));
   applyThemeColors(nb.getSetting(COLORS_SETTING));
 }
 

@@ -1069,11 +1069,12 @@ code.inline { font: 0.75rem ui-monospace, Menlo, monospace; background: var(--bg
 .btn.danger-solid:disabled { opacity: 0.4; }
 
 /* ---------- Page font ---------- */
+/* Settings → Appearance → Font sets --page-font (lib/fonts.ts); "Change all text to this font"
+   (data-font-all) uses it for everything, editor menus included. */
 :root { --page-font: "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, sans-serif; }
-:root[data-font="serif"] { --page-font: "Iowan Old Style", "Charter", Georgia, Cambria, "Times New Roman", serif; }
-:root[data-font="mono"] { --page-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .page-body .page-title, .page-body .bn-editor { font-family: var(--page-font); }
 .page-body .bn-container { --bn-font-family: var(--page-font); }
+:root[data-font-all] body { font-family: var(--page-font); }
 
 /* ---------- Printing / PDF ---------- */
 @media print {
@@ -1287,3 +1288,7 @@ body.row-dragging, body.row-dragging * { cursor: grabbing !important; user-selec
 .cell-setup .field { display: flex; flex-direction: column; gap: 3px; font-size: 0.75rem; color: var(--text-2); }
 .cell-value { font-size: 1.375rem; font-weight: 600; font-variant-numeric: tabular-nums; word-break: break-word; }
 .linked-tag { font-size: 0.6875rem; color: var(--text-3); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; white-space: nowrap; cursor: default; }
+.font-choices { flex-wrap: wrap; }
+.font-custom .input { width: 240px; }
+.font-missing { flex-basis: 100%; }
+.setting-hint.warn { color: var(--danger); }

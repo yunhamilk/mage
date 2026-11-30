@@ -41,12 +41,6 @@ export function solid(color: string): string {
   return isHex(color) ? color : `var(--c-${color}-dot)`;
 }
 
-/** Sets the font used for page text: "default", "serif" or "mono". */
-export function applyFont(font: string | null) {
-  if (font === "serif" || font === "mono") document.documentElement.setAttribute("data-font", font);
-  else document.documentElement.removeAttribute("data-font");
-}
-
 /** Sets the app's accent color (buttons, links, highlights). null = the default blue. */
 export function applyAccent(color: string | null) {
   const root = document.documentElement.style;
