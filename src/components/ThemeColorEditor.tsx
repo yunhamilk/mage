@@ -1,4 +1,4 @@
-// Settings → Colors → Text and backgrounds: your own colors for the page, sidebar, text, titles
+// Settings → Appearance → Text and backgrounds: your own colors for the page, sidebar, text, titles
 // and headings, kept separately for light mode and dark mode, with a small preview, ready-made
 // sets, and a warning when something would be hard to read.
 import { useEffect, useRef, useState } from "react";
@@ -88,8 +88,8 @@ export function ThemeColorEditor() {
       </div>
       {mode !== showing && (
         <p className="muted small">
-          Mage is in {showing} mode right now, so these colors only show in the preview. Choose {mode === "dark" ? "Dark" : "Light"}{" "}
-          under Appearance to see them everywhere.
+          Mage is in {showing} mode right now, so these colors only show in the preview. Choose {mode === "dark" ? "Dark" : "Light"} at the
+          top of Appearance to see them everywhere.
         </p>
       )}
       <div className="theme-colors">

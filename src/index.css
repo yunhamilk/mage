@@ -6,9 +6,9 @@
   --bg-active: rgba(55, 53, 47, 0.1);
   --bg-subtle: #fbfbfa;
   --bg-pop: var(--bg); /* menus and pop-ups */
-  --text: #37352f;
-  --text-2: rgba(55, 53, 47, 0.65);
-  --text-3: rgba(55, 53, 47, 0.45);
+  --text: #2a2925;
+  --text-2: rgba(42, 41, 37, 0.72);
+  --text-3: rgba(42, 41, 37, 0.55);
   --border: rgba(55, 53, 47, 0.12);
   --border-strong: rgba(55, 53, 47, 0.2);
   --accent: #2383e2;
@@ -277,7 +277,7 @@ a.crumb:hover { background: var(--bg-hover); }
   display: block; width: 100%; border: 0; outline: none; resize: none; background: transparent; padding: 0;
   font-size: 40px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; overflow: hidden;
 }
-/* Your own colors for titles and headings (Settings → Colors); unset = the text color. */
+/* Your own colors for titles and headings (Settings → Appearance); unset = the text color. */
 .page-title, .home-title, .simple-page h1, .all-pages h1 { color: var(--title-color, inherit); }
 .bn-block-content[data-content-type="heading"][data-level="1"] { color: var(--h1-color, inherit); }
 .bn-block-content[data-content-type="heading"][data-level="2"] { color: var(--h2-color, inherit); }
@@ -1214,7 +1214,7 @@ body.row-dragging, body.row-dragging * { cursor: grabbing !important; user-selec
 .file-item .all-path a:hover { color: var(--text); }
 .file-ext { display: inline-block; font-size: 10px; font-weight: 600; letter-spacing: 0.02em; padding: 0 4px; margin-right: 6px; border-radius: 3px; background: var(--bg-hover); color: var(--text-2); }
 
-/* Settings → Colors → Text and backgrounds */
+/* Settings → Appearance → Text and backgrounds */
 .theme-mode { margin: 2px 0 8px; }
 .theme-colors { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; margin-top: 6px; }
 .theme-color-list { flex: 1 1 300px; max-width: 420px; display: flex; flex-direction: column; gap: 10px; }

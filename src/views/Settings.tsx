@@ -100,6 +100,7 @@ export function Settings() {
             <span />
           </span>
         </label>
+        <ColorSettings />
       </section>
 
       <TaskSettings />
@@ -107,8 +108,6 @@ export function Settings() {
       <PrivacySettings />
 
       <ReminderSettings />
-
-      <ColorSettings />
 
       <CalendarSettings />
 
@@ -793,7 +792,7 @@ function ReminderSettings() {
   );
 }
 
-// ---------- Colors ----------
+// ---------- Colors (part of Appearance) ----------
 
 function ColorSettings() {
   const nb = notebook();
@@ -825,8 +824,7 @@ function ColorSettings() {
   });
 
   return (
-    <section className="settings-section">
-      <h2>Colors</h2>
+    <>
       <ThemeColorEditor />
       <h3>Accent</h3>
       <p className="muted small">Buttons, links and highlights.</p>
@@ -903,7 +901,7 @@ function ColorSettings() {
           </button>
         )}
       </div>
-    </section>
+    </>
   );
 }
 

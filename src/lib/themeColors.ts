@@ -27,7 +27,7 @@ export const COLOR_FIELDS: { key: ColorKey; label: string; group: "Backgrounds" 
 
 /** The built-in colors, as #rrggbb (dark mode's text is 86% white on its background). */
 const BUILT_IN: Record<Mode, Record<"bg" | "side" | "text", string>> = {
-  light: { bg: "#ffffff", side: "#f8f8f7", text: "#37352f" },
+  light: { bg: "#ffffff", side: "#f8f8f7", text: "#2a2925" },
   dark: { bg: "#191919", side: "#202020", text: "#dfdfdf" },
 };
 
@@ -76,7 +76,7 @@ export function cssVars(set: ColorSet | undefined, mode: Mode): string[] {
     // The same steps as the built-in shades (in dark mode those are measured against 86% white).
     const steps = dark
       ? { "--text-2": 64, "--text-3": 42, "--border": 10.5, "--border-strong": 18.5, "--bg-hover": 6.5, "--bg-active": 10.5 }
-      : { "--text-2": 65, "--text-3": 45, "--border": 12, "--border-strong": 20, "--bg-hover": 6, "--bg-active": 10 };
+      : { "--text-2": 72, "--text-3": 55, "--border": 12, "--border-strong": 20, "--bg-hover": 6, "--bg-active": 10 };
     out.push(`--text: ${t}`);
     for (const [name, pct] of Object.entries(steps)) out.push(`${name}: ${mix(pct)}`);
   }

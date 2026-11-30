@@ -1,4 +1,4 @@
-// Pick a color for a tag/status: the built-in ones, plus your own colors (Settings → Colors).
+// Pick a color for a tag/status: the built-in ones, plus your own colors (Settings → Appearance).
 import { useEffect, useRef, useState } from "react";
 import { Check, Plus } from "lucide-react";
 import { Popover } from "./Popover.tsx";

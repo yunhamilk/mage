@@ -73,7 +73,7 @@ it instead* on the welcome screen and choose the .zip.
 - **Repeating tasks**: in a date, choose *Repeat*. Marking the task done makes the next one.
 - **Version history**: ••• → *Version history* (last 50 versions per page, kept on your computer)
 - **Lock**: ••• → *Lock page* stops accidental edits (databases: columns and views)
-- **Colors**: Settings → *Colors* for your own page background, sidebar, text, page title and heading colors (a separate set for light and dark mode, with a live preview, ready-made sets and a hard-to-read warning), the accent color, and your own tag colors (with ready-made palettes)
+- **Colors**: Settings → *Appearance* for your own page background, sidebar, text, page title and heading colors (a separate set for light and dark mode, with a live preview, ready-made sets and a hard-to-read warning), the accent color, and your own tag colors (with ready-made palettes)
 - **Databases inside pages**: `/database`, `/to-do list database`, `/linked database`
 - **Task blocks**: `/task` in any page makes a task that's also a row in a database you choose
 - **Formulas**: e.g. `dateAdd(prop("Due"), -3, "days")`; results work in calendars, filters, sorts

@@ -11,7 +11,7 @@ describe("your own text and background colors", () => {
   });
 
   it("titles and headings follow the text color until you pick their own", () => {
-    expect(shownColor(undefined, "light", "h2")).toBe("#37352f");
+    expect(shownColor(undefined, "light", "h2")).toBe("#2a2925");
     expect(shownColor({ text: "#223344" }, "light", "title")).toBe("#223344");
     expect(shownColor({ text: "#223344", h1: "#aa0000" }, "light", "h1")).toBe("#aa0000");
     expect(shownColor({}, "dark", "bg")).toBe("#191919");
