@@ -3,10 +3,12 @@
 // They're saved in the notebook ("theme.colors"), so every device gets them.
 //
 // They work by changing the app's color variables (--bg, --text…) in a small <style> element.
-// The softer shades (secondary text, borders, hover) are worked out from the text color.
+// The softer shades (secondary text, borders, hover) are worked out from the text color. The
+// sidebar has its own text color: yours, or one picked automatically to read well on the
+// sidebar's background.
 
 export type Mode = "light" | "dark";
-export type ColorKey = "bg" | "side" | "text" | "title" | "h1" | "h2" | "h3";
+export type ColorKey = "bg" | "side" | "text" | "sideText" | "title" | "h1" | "h2" | "h3";
 export type ColorSet = Partial<Record<ColorKey, string>>;
 export interface ThemeColors {
   light?: ColorSet;
@@ -19,6 +21,7 @@ export const COLOR_FIELDS: { key: ColorKey; label: string; group: "Backgrounds" 
   { key: "bg", label: "Page background", group: "Backgrounds" },
   { key: "side", label: "Sidebar", group: "Backgrounds" },
   { key: "text", label: "Text", group: "Text" },
+  { key: "sideText", label: "Sidebar text", group: "Text" },
   { key: "title", label: "Page titles", group: "Text" },
   { key: "h1", label: "Heading 1", group: "Text" },
   { key: "h2", label: "Heading 2", group: "Text" },
@@ -33,12 +36,24 @@ const BUILT_IN: Record<Mode, Record<"bg" | "side" | "text", string>> = {
 
 export const isHex = (c: unknown): c is string => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
 
-/** The color something actually shows in: yours, or the built-in one (titles and headings follow the text). */
+/**
+ * The color something actually shows in: yours, or the built-in one. Titles and headings follow
+ * the text; the sidebar's text is picked to read well on the sidebar.
+ */
 export function shownColor(set: ColorSet | undefined, mode: Mode, key: ColorKey): string {
   const own = set?.[key];
   if (own) return own;
   if (key === "bg" || key === "side" || key === "text") return BUILT_IN[mode][key];
+  if (key === "sideText") return autoSideText(shownColor(set, mode, "text"), shownColor(set, mode, "side"));
   return shownColor(set, mode, "text");
+}
+
+/** The page's text color if it reads well on the sidebar, otherwise near-black or near-white. */
+export function autoSideText(text: string, side: string): string {
+  if (contrastRatio(text, side) >= 7) return text;
+  const dark = "#1f1e1b";
+  const light = "#f4f3f1";
+  return contrastRatio(dark, side) >= contrastRatio(light, side) ? dark : light;
 }
 
 /** Keeps only proper colors (the setting could come from an older or damaged notebook). */
@@ -80,6 +95,8 @@ export function cssVars(set: ColorSet | undefined, mode: Mode): string[] {
     out.push(`--text: ${t}`);
     for (const [name, pct] of Object.entries(steps)) out.push(`${name}: ${mix(pct)}`);
   }
+  // The sidebar's words: whenever its background or the text changes, pick again (or use yours).
+  if (set.side || set.text || set.sideText) out.push(`--side-text: ${shownColor(set, mode, "sideText")}`);
   if (set.title) out.push(`--title-color: ${set.title}`);
   if (set.h1) out.push(`--h1-color: ${set.h1}`);
   if (set.h2) out.push(`--h2-color: ${set.h2}`);

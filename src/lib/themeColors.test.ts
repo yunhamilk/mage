@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { THEME_PRESETS, cleanColors, contrastRatio, cssVars, shownColor, themeCss } from "./themeColors.ts";
+import { THEME_PRESETS, cleanColors, contrastRatio, cssVars, shownColor, themeCss, type ColorKey } from "./themeColors.ts";
 
 describe("your own text and background colors", () => {
   it("keeps only proper colors", () => {
@@ -17,6 +17,22 @@ describe("your own text and background colors", () => {
     expect(shownColor({}, "dark", "bg")).toBe("#191919");
   });
 
+  it("picks sidebar text that reads well on the sidebar, unless you pick your own", () => {
+    // Built in: the page's text color, at full strength.
+    expect(shownColor(undefined, "light", "sideText")).toBe("#2a2925");
+    expect(shownColor(undefined, "dark", "sideText")).toBe("#dfdfdf");
+    // A dark sidebar in light mode gets light words; a pale one in dark mode gets dark words.
+    expect(shownColor({ side: "#2b2d42" }, "light", "sideText")).toBe("#f4f3f1");
+    expect(shownColor({ side: "#e8e4da" }, "dark", "sideText")).toBe("#1f1e1b");
+    // A slightly darker sidebar keeps the page's text color.
+    expect(shownColor({ side: "#ecebe8" }, "light", "sideText")).toBe("#2a2925");
+    expect(shownColor({ side: "#2b2d42", sideText: "#ffcc00" }, "light", "sideText")).toBe("#ffcc00");
+    // The style sheet carries the choice whenever the sidebar or text changes.
+    expect(cssVars({ side: "#2b2d42" }, "light")).toContain("--side-text: #f4f3f1");
+    expect(cssVars({ h1: "#aa0000" }, "light").some((v) => v.startsWith("--side-text"))).toBe(false);
+    expect(cleanColors({ light: { sideText: "#123456" } })).toEqual({ light: { sideText: "#123456" } });
+  });
+
   it("works out the softer shades from the text color", () => {
     const vars = cssVars({ bg: "#141b26", text: "#d6dde8", h1: "#8fb8ff" }, "dark");
     expect(vars).toContain("--bg: #141b26");
@@ -25,7 +41,7 @@ describe("your own text and background colors", () => {
     expect(vars.find((v) => v.startsWith("--text-2:"))).toBe("--text-2: color-mix(in srgb, #d6dde8 64%, transparent)");
     expect(vars.some((v) => v.startsWith("--bg-pop:"))).toBe(true);
     expect(vars.some((v) => v.startsWith("--bg-side:"))).toBe(false);
-    expect(cssVars({ side: "#eeeeee" }, "light")).toEqual(["--bg-side: #eeeeee"]);
+    expect(cssVars({ side: "#eeeeee" }, "light")).toEqual(["--bg-side: #eeeeee", "--side-text: #2a2925"]);
   });
 
   it("applies each set only in its own mode, whether chosen or matching the system", () => {
@@ -44,9 +60,9 @@ describe("your own text and background colors", () => {
 
   it("every ready-made set is easy to read", () => {
     for (const p of THEME_PRESETS) {
-      const c = (k: "bg" | "side" | "text" | "title" | "h1" | "h2" | "h3") => shownColor(p.colors, p.mode, k);
+      const c = (k: ColorKey) => shownColor(p.colors, p.mode, k);
       expect(contrastRatio(c("text"), c("bg")), `${p.name} text`).toBeGreaterThanOrEqual(7);
-      expect(contrastRatio(c("text"), c("side")), `${p.name} sidebar`).toBeGreaterThanOrEqual(7);
+      expect(contrastRatio(c("sideText"), c("side")), `${p.name} sidebar`).toBeGreaterThanOrEqual(7);
       expect(contrastRatio(c("title"), c("bg")), `${p.name} title`).toBeGreaterThanOrEqual(7);
       for (const h of ["h1", "h2", "h3"] as const) expect(contrastRatio(c(h), c("bg")), `${p.name} ${h}`).toBeGreaterThanOrEqual(4.5);
     }

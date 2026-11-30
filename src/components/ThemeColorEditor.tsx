@@ -1,6 +1,6 @@
-// Settings → Appearance → Text and backgrounds: your own colors for the page, sidebar, text, titles
-// and headings, kept separately for light mode and dark mode, with a small preview, ready-made
-// sets, and a warning when something would be hard to read.
+// Settings → Appearance → Text and backgrounds: your own colors for the page, sidebar, text,
+// sidebar text, titles and headings, kept separately for light mode and dark mode, with a small
+// preview, ready-made sets, and a warning when something would be hard to read.
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw, AlertTriangle, X } from "lucide-react";
 import { notebook } from "../engine/workspace.ts";
@@ -62,14 +62,15 @@ export function ThemeColorEditor() {
     update(next);
   };
 
-  // Text needs more contrast than big titles and headings to stay easy to read.
+  // Text needs more contrast than big titles and headings to stay easy to read. The sidebar's
+// text is measured against the sidebar.
   const shown = (k: ColorKey) => shownColor(set, mode, k);
-  const hard = [
-    ...COLOR_FIELDS.filter((f) => f.group === "Text" && contrastRatio(shown(f.key), shown("bg")) < (f.key === "text" ? 4.5 : 3)).map(
-      (f) => f.label,
-    ),
-    ...(contrastRatio(shown("text"), shown("side")) < 4.5 ? ["Text on the sidebar"] : []),
-  ];
+  const small = new Set<ColorKey>(["text", "sideText"]);
+  const hard = COLOR_FIELDS.filter(
+    (f) =>
+      f.group === "Text" &&
+      contrastRatio(shown(f.key), shown(f.key === "sideText" ? "side" : "bg")) < (small.has(f.key) ? 4.5 : 3),
+  ).map((f) => f.label);
   const presets = THEME_PRESETS.filter((p) => p.mode === mode);
 
   return (
@@ -103,7 +104,7 @@ export function ThemeColorEditor() {
                   label={f.label}
                   value={shown(f.key)}
                   own={!!set[f.key]}
-                  note={FOLLOWS_TEXT.has(f.key) ? "same as text" : "built-in"}
+                  note={FOLLOWS_TEXT.has(f.key) ? "same as text" : f.key === "sideText" ? "automatic" : "built-in"}
                   onChange={(v) => setColor(f.key, v)}
                 />
               ))}
@@ -179,7 +180,7 @@ function ColorRow({
         onBlur={() => setTyped(value)}
       />
       {own ? (
-        <button className="icon-btn" title={`Use the ${note === "built-in" ? "built-in color" : "text color"}`} onClick={() => onChange(null)}>
+        <button className="icon-btn" title={note === "built-in" ? "Use the built-in color" : note === "automatic" ? "Pick automatically" : "Use the text color"} onClick={() => onChange(null)}>
           <X size={14} />
         </button>
       ) : (
@@ -192,11 +193,11 @@ function ColorRow({
 /** A tiny page in the chosen colors. */
 function ThemePreview({ set, mode }: { set: ColorSet; mode: Mode }) {
   const c = (k: ColorKey) => shownColor(set, mode, k);
-  const soft = (pct: number) => `color-mix(in srgb, ${c("text")} ${pct}%, transparent)`;
+  const soft = (pct: number, base = c("text")) => `color-mix(in srgb, ${base} ${pct}%, transparent)`;
   return (
     <div className="theme-preview" style={{ background: c("bg"), color: c("text"), borderColor: soft(16) }} aria-label="Preview">
-      <div className="tp-side" style={{ background: c("side"), color: soft(65), borderColor: soft(10) }}>
-        <div className="tp-item" style={{ background: soft(8), color: c("text") }}>
+      <div className="tp-side" style={{ background: c("side"), color: soft(86, c("sideText")), borderColor: soft(10) }}>
+        <div className="tp-item" style={{ background: soft(11, c("sideText")), color: c("sideText") }}>
           Home
         </div>
         <div className="tp-item">All pages</div>

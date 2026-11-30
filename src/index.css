@@ -6,6 +6,7 @@
   --bg-active: rgba(55, 53, 47, 0.1);
   --bg-subtle: #fbfbfa;
   --bg-pop: var(--bg); /* menus and pop-ups */
+  --side-text: var(--text); /* words in the sidebar (Settings → Appearance can pick another) */
   --text: #2a2925;
   --text-2: rgba(42, 41, 37, 0.72);
   --text-3: rgba(42, 41, 37, 0.55);
@@ -115,7 +116,16 @@ kbd { font: inherit; font-size: 11px; color: var(--text-3); margin-left: auto; }
 .sidebar {
   width: 248px; flex-shrink: 0; background: var(--bg-side); border-right: 1px solid var(--border);
   display: flex; flex-direction: column; padding: 8px 6px; overflow-y: auto; user-select: none;
+  /* Everything in the sidebar takes its shades from the sidebar's own text color, so the words
+     stay easy to read on its background. */
+  color: var(--side-text);
+  --text: var(--side-text);
+  --text-2: color-mix(in srgb, var(--side-text) 86%, transparent);
+  --text-3: color-mix(in srgb, var(--side-text) 66%, transparent);
+  --bg-hover: color-mix(in srgb, var(--side-text) 7%, transparent);
+  --bg-active: color-mix(in srgb, var(--side-text) 11%, transparent);
 }
+.sidebar .brand-mark { color: var(--bg-side); }
 .main { flex: 1; min-width: 0; overflow-y: auto; position: relative; }
 .sidebar-toggle { position: absolute; top: 9px; left: 10px; z-index: 5; color: var(--text-3); }
 .app:not(.sidebar-closed) .sidebar-toggle { display: none; }
