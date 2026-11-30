@@ -13,10 +13,13 @@ import { Chip, PropValue } from "../components/PropValue.tsx";
 import type { DatabaseApi } from "../components/useDatabase.ts";
 import { prefillFromFilters } from "./TableView.tsx";
 import { useStore } from "../store.ts";
+import { reorder } from "../lib/reorder.ts";
 
 export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[]; dbApi: DatabaseApi }) {
   const { schema, setSchema, setValue, addOption, addRow } = dbApi;
   const [dragOver, setDragOver] = useState<string | null>(null);
+  // Where a dragged card will land inside a column: before/after this card (null = at the end).
+  const [dropAt, setDropAt] = useState<{ id: string | null; side: "before" | "after" } | null>(null);
   const pages = useStore((s) => s.pages);
   const groupable = schema.properties.filter((p) => p.type === "select" || p.type === "status" || p.type === "relation");
   const groupProp =
@@ -68,13 +71,23 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
             onDragOver={(e) => {
               e.preventDefault();
               setDragOver(key);
+              if (!(e.target as Element).closest?.(".card") && dropAt?.id !== null) setDropAt({ id: null, side: "after" });
             }}
             onDragLeave={() => setDragOver((k) => (k === key ? null : k))}
             onDrop={(e) => {
               e.preventDefault();
               setDragOver(null);
+              const at = dropAt;
+              setDropAt(null);
               const id = e.dataTransfer.getData("text/row-id");
               if (!id) return;
+              // Without a sort, cards keep the order you drop them in.
+              if (!view.sorts.length && at?.id !== id) {
+                const moved = rows.find((r) => r.id === id);
+                const list = g.rows.some((r) => r.id === id) || !moved ? g.rows : [...g.rows, moved];
+                const changes = reorder(list.map((r) => ({ id: r.id, position: r.position })), [id], at?.id ?? null, at?.side ?? "after");
+                for (const [rid, position] of changes) useStore.getState().update(rid, { position });
+              }
               if (groupProp.type === "relation") {
                 // Moving a card from one linked row's column to another swaps that link.
                 const from = e.dataTransfer.getData("text/from-group");
@@ -99,7 +112,12 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
             {g.rows.map((r) => (
               <div
                 key={r.id}
-                className="card"
+                className={`card ${dropAt?.id === r.id && dragOver === key ? `drop-${dropAt.side}` : ""}`}
+                onDragOver={(e) => {
+                  const box = e.currentTarget.getBoundingClientRect();
+                  const side = e.clientY < box.top + box.height / 2 ? "before" : "after";
+                  if (dropAt?.id !== r.id || dropAt.side !== side) setDropAt({ id: r.id, side });
+                }}
                 style={ruleColor(r, view.colorRules, schema) ? { background: tint(ruleColor(r, view.colorRules, schema)!) } : undefined}
                 draggable
                 onDragStart={(e) => {

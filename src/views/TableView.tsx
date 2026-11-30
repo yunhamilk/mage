@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
+import { reorder } from "../lib/reorder.ts";
 import { duplicate } from "../components/duplicate.ts";
 import type { PageMeta, Property, PropertyValue, RollupFn, View } from "../lib/types.ts";
 import { summariesFor, summarize } from "../lib/compute.ts";
@@ -81,17 +82,150 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
   };
   const [focusRow, setFocusRow] = useState<string | null>(null);
 
+  // ----- Selecting rows (tick the box at the left; shift-click selects a range) -----
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const anchorRow = useRef<string | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const order = display.map((d) => d.row.id);
+  const selectedIds = order.filter((id) => selected.has(id));
+  const clearSelection = () => setSelected(new Set());
+  const toggleRow = (id: string, shift: boolean) => {
+    const from = anchorRow.current; // read now: the update below runs later
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const a = from ? order.indexOf(from) : -1;
+      const b = order.indexOf(id);
+      if (shift && a >= 0 && b >= 0) for (const x of order.slice(Math.min(a, b), Math.max(a, b) + 1)) next.add(x);
+      else if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    anchorRow.current = id;
+  };
+  const trashSelected = async () => {
+    const ids = selectedIds;
+    clearSelection();
+    for (const id of ids) await useStore.getState().trash(id);
+  };
+  useEffect(() => {
+    if (!selectedIds.length) return;
+    // Typing in a box (but not ticking a checkbox) keeps Delete/Backspace for the text.
+    const typing = (t: EventTarget | null) =>
+      t instanceof HTMLElement &&
+      (t.isContentEditable || /^(TEXTAREA|SELECT)$/.test(t.tagName) || (t instanceof HTMLInputElement && t.type !== "checkbox"));
+    const key = (e: KeyboardEvent) => {
+      if (document.querySelector(".popover, .modal-backdrop")) return; // Esc closes the menu first
+      if (e.key === "Escape") clearSelection();
+      else if ((e.key === "Delete" || e.key === "Backspace") && !typing(e.target)) {
+        e.preventDefault();
+        void trashSelected();
+      }
+    };
+    // Clicking somewhere else (not in this table, its bar or a menu) lets go of the selection.
+    const down = (e: PointerEvent) => {
+      const t = e.target as Element;
+      if (!wrapRef.current?.parentElement?.contains(t) && !t.closest?.(".popover, .modal-backdrop")) clearSelection();
+    };
+    // Listen early: the text editor's menus stop Esc from reaching the window.
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("pointerdown", down);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("pointerdown", down);
+    };
+  });
+
+  // ----- Dragging rows by their handle (⋮⋮) to a new place -----
+  const tableRef = useRef<HTMLTableElement>(null);
+  const [drag, setDrag] = useState<{ ids: string[]; over: string | null; side: "before" | "after" } | null>(null);
+  const dropRows = (ids: string[], over: string, side: "before" | "after") => {
+    if (ids.includes(over)) return;
+    if (view.sorts.length) {
+      if (!confirm("This view is sorted, so rows can't be placed by hand. Remove the sort and keep rows where you drag them?")) return;
+      setSchema(updateView(schema, view.id, { sorts: [] }));
+    }
+    const changes = reorder(display.map((d) => ({ id: d.row.id, position: d.row.position })), ids, over, side);
+    for (const [id, position] of changes) useStore.getState().update(id, { position });
+  };
+  const startDrag = (e: React.PointerEvent, rowId: string) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const ids = selected.has(rowId) ? selectedIds : [rowId];
+    let state: { ids: string[]; over: string | null; side: "before" | "after" } = { ids, over: null, side: "before" };
+    setDrag(state);
+    document.body.classList.add("row-dragging");
+    const scroller = scrollParent(tableRef.current);
+    let x = e.clientX;
+    let y = e.clientY;
+    const locate = () => {
+      const tr = document.elementFromPoint(x, y)?.closest("tr[data-row-id]") as HTMLElement | null;
+      if (!tr || !tableRef.current?.contains(tr)) return;
+      const box = tr.getBoundingClientRect();
+      state = { ids, over: tr.dataset.rowId ?? null, side: y < box.top + box.height / 2 ? "before" : "after" };
+      setDrag(state);
+    };
+    const move = (ev: PointerEvent) => {
+      x = ev.clientX;
+      y = ev.clientY;
+      locate();
+    };
+    // Near the top or bottom edge, scroll so rows further away can be reached.
+    const timer = setInterval(() => {
+      const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+      const bottom = scroller === document.scrollingElement ? window.innerHeight : scroller.getBoundingClientRect().bottom;
+      if (y < top + 48) scroller.scrollBy(0, -14);
+      else if (y > bottom - 48) scroller.scrollBy(0, 14);
+      else return;
+      locate();
+    }, 30);
+    const end = (drop: boolean) => {
+      clearInterval(timer);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("keydown", key);
+      document.body.classList.remove("row-dragging");
+      setDrag(null);
+      if (drop && state.over) dropRows(state.ids, state.over, state.side);
+    };
+    const up = () => end(true);
+    const key = (ev: KeyboardEvent) => ev.key === "Escape" && end(false);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("keydown", key);
+  };
+
   const addProperty = (anchor: HTMLElement) => {
     const prop = newProperty(schema);
     setSchema({ ...schema, properties: [...schema.properties, prop] });
     setMenu({ prop, anchor });
   };
 
+  const allOn = order.length > 0 && selectedIds.length === order.length;
   return (
-    <div className="table-wrap">
-      <table className={`db-table ${view.wrap ? "wrap" : ""}`}>
+    <>
+    {selectedIds.length > 0 && (
+      <div className="bulk-anchor">
+        <BulkBar ids={selectedIds} dbApi={dbApi} onClear={clearSelection} onDelete={() => void trashSelected()} />
+      </div>
+    )}
+    <div className="table-wrap" ref={wrapRef}>
+      <table ref={tableRef} className={`db-table ${view.wrap ? "wrap" : ""} ${drag ? "dragging" : ""}`}>
         <thead>
           <tr>
+            <th className="col-select">
+              <span className={`row-gutter ${selectedIds.length ? "on" : ""}`}>
+                <input
+                  type="checkbox"
+                  className="checkbox"
+                  aria-label="Select all rows"
+                  checked={allOn}
+                  ref={(el) => {
+                    if (el) el.indeterminate = selectedIds.length > 0 && !allOn;
+                  }}
+                  onChange={() => setSelected(allOn ? new Set() : new Set(order))}
+                />
+              </span>
+            </th>
             {view.rowNumbers && <th className="col-num">#</th>}
             {titleHidden ? (
               !dbApi.simple && <th className="col-open" />
@@ -133,7 +267,36 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
         </thead>
         <tbody>
           {display.map(({ row: r, depth, kids }, i) => (
-            <tr key={r.id} style={ruleColor(r, view.colorRules, schema) ? { background: tint(ruleColor(r, view.colorRules, schema)!) } : undefined}>
+            <tr
+              key={r.id}
+              data-row-id={r.id}
+              className={[
+                selected.has(r.id) ? "selected" : "",
+                drag?.ids.includes(r.id) ? "drag-src" : "",
+                drag?.over === r.id && !drag.ids.includes(r.id) ? `drop-${drag.side}` : "",
+              ].join(" ")}
+              style={ruleColor(r, view.colorRules, schema) ? { background: tint(ruleColor(r, view.colorRules, schema)!) } : undefined}
+            >
+              <td className="col-select">
+                <span className={`row-gutter ${selected.has(r.id) ? "on" : ""}`}>
+                  <button
+                    className="row-grip"
+                    title={view.sorts.length ? "Drag to move (the view is sorted: you'll be asked to remove the sort)" : "Drag to move"}
+                    aria-label="Drag to move"
+                    onPointerDown={(e) => startDrag(e, r.id)}
+                  >
+                    <GripVertical size={14} />
+                  </button>
+                  <input
+                    type="checkbox"
+                    className="checkbox"
+                    aria-label="Select row"
+                    checked={selected.has(r.id)}
+                    onClick={(e) => toggleRow(r.id, e.shiftKey)}
+                    onChange={() => {}}
+                  />
+                </span>
+              </td>
               {view.rowNumbers && <td className="col-num">{i + 1}</td>}
               {titleHidden ? (
                 !dbApi.simple && (
@@ -242,6 +405,7 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
         </tbody>
         <tfoot>
           <tr className="calc-row">
+            <td className="col-select" />
             {view.rowNumbers && <td className="col-num" />}
             {titleHidden ? (
               !dbApi.simple && <td className="col-open" />
@@ -294,6 +458,7 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
         />
       )}
     </div>
+    </>
   );
 }
 
@@ -403,6 +568,97 @@ function CalcCell({
         </Popover>
       )}
     </td>
+  );
+}
+
+/** The closest part of the page that scrolls up and down (to scroll while dragging). */
+function scrollParent(el: HTMLElement | null): Element {
+  for (let e = el?.parentElement; e; e = e.parentElement) {
+    const o = getComputedStyle(e).overflowY;
+    if ((o === "auto" || o === "scroll") && e.scrollHeight > e.clientHeight) return e;
+  }
+  return document.scrollingElement ?? document.documentElement;
+}
+
+/** Shown while rows are selected: change a column for all of them, duplicate or delete them. */
+function BulkBar({ ids, dbApi, onClear, onDelete }: { ids: string[]; dbApi: DatabaseApi; onClear: () => void; onDelete: () => void }) {
+  const editPop = usePopover();
+  return (
+    <div className="bulk-bar">
+      <span className="bulk-count">
+        {ids.length} selected
+      </span>
+      <button className="tool-btn" onClick={(e) => editPop.toggle(e.currentTarget)}>
+        <Pencil size={14} /> Edit
+      </button>
+      <button
+        className="tool-btn"
+        onClick={() => {
+          for (const id of ids) duplicate(id);
+          onClear();
+        }}
+      >
+        <Copy size={14} /> Duplicate
+      </button>
+      <button className="tool-btn danger" onClick={onDelete} title="Delete (moves them to Trash)">
+        <Trash2 size={14} /> Delete
+      </button>
+      <span className="spacer" />
+      <span className="muted small bulk-hint">Esc to clear</span>
+      <button className="icon-btn sm" onClick={onClear} aria-label="Clear selection" title="Clear selection">
+        <X size={14} />
+      </button>
+      {editPop.anchor && (
+        <Popover anchor={editPop.anchor} onClose={editPop.close} width={320}>
+          <BulkEdit ids={ids} dbApi={dbApi} onDone={editPop.close} />
+        </Popover>
+      )}
+    </div>
+  );
+}
+
+/** "Set [Status] to [Done]" for every selected row. */
+function BulkEdit({ ids, dbApi, onDone }: { ids: string[]; dbApi: DatabaseApi; onDone: () => void }) {
+  const props = dbApi.schema.properties.filter((p) => !["formula", "rollup", "button", "timer"].includes(p.type));
+  const [propId, setPropId] = useState(props[0]?.id ?? "title");
+  const [value, setValue] = useState<PropertyValue>(null);
+  const prop = props.find((p) => p.id === propId);
+  return (
+    <div className="bulk-edit">
+      <div className="menu-hint">Set</div>
+      <select
+        className="select sm"
+        value={propId}
+        onChange={(e) => {
+          setPropId(e.target.value);
+          setValue(null);
+        }}
+      >
+        <option value="title">Name</option>
+        {props.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+      <div className="menu-hint">to</div>
+      <div className="bulk-value">
+        {prop ? (
+          <PropValue prop={prop} value={value} variant="panel" onChange={setValue} onAddOption={(name) => dbApi.addOption(prop.id, name)} />
+        ) : (
+          <input className="input sm" value={String(value ?? "")} placeholder="Name" onChange={(e) => setValue(e.target.value)} />
+        )}
+      </div>
+      <button
+        className="btn primary sm"
+        onClick={() => {
+          for (const id of ids) dbApi.setValue(id, propId, value);
+          onDone();
+        }}
+      >
+        Apply to {ids.length} row{ids.length === 1 ? "" : "s"}
+      </button>
+    </div>
   );
 }
 

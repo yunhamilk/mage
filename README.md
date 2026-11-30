@@ -82,6 +82,10 @@ it instead* on the welcome screen and choose the .zip.
 - **Reminders** on any date, as system notifications; *Add to a calendar* (Google Calendar can email you)
 - **Gallery view**, with card size, waterfall layout, groups, and hover-only details
 - **Tables**: row numbers, wrap text with bullet points, drag column edges to resize
+- **Drag rows** by their ⋮⋮ handle (and board cards within a column) to put them in your own order;
+  views without a sort show that order. Dragging in a sorted view offers to remove the sort.
+- **Select rows** with the checkbox at their left (shift-click for a range, or the header box for all):
+  edit a column for all of them, duplicate, or delete (also the Delete key; Esc lets go)
 - **All pages**: everything you've saved, newest first
 - **Export**: a view as CSV / web page / PDF, a page as PDF / Markdown, or everything (Settings)
 - **Relations & rollups**: link rows across databases (two-way), roll up linked values (sum,
