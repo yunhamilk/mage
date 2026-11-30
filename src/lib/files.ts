@@ -83,6 +83,19 @@ export function filesInContent(blocks: unknown): Omit<FoundFile, "pageId">[] {
       }
       out.push({ url, name, kind });
     }
+    // Pictures placed in a drawing.
+    if (o.type === "drawing" && typeof o.props?.images === "string") {
+      try {
+        const imgs = JSON.parse(o.props.images) as { url?: unknown }[];
+        for (const m of Array.isArray(imgs) ? imgs : []) {
+          if (typeof m?.url !== "string" || !m.url) continue;
+          const ext = fileExt({ url: m.url, name: "" }).toLowerCase();
+          out.push({ url: m.url, name: `Picture in a drawing${ext ? `.${ext}` : ""}`, kind: "image" });
+        }
+      } catch {
+        /* not a list */
+      }
+    }
     if (o.children) walk(o.children);
   };
   walk(blocks);

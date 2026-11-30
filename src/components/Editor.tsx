@@ -24,7 +24,7 @@ import { CircleCheck, FileSpreadsheet, FileText, Link2, ListChecks, MousePointer
 import { api } from "../lib/api.ts";
 import { ancestors, displayTitle, useStore } from "../store.ts";
 import { useTheme } from "./theme.ts";
-import { DrawingBlock } from "./blocks/Drawing.tsx";
+import { DrawingBlock, openDrawingWhenShown } from "./blocks/Drawing.tsx";
 import { TaskBlock, defaultTaskDatabase } from "./blocks/Task.tsx";
 import { ButtonBlock } from "./blocks/Button.tsx";
 import { InlineDatabaseBlock } from "./blocks/InlineDatabase.tsx";
@@ -206,12 +206,14 @@ function slashItems(editor: Editor, here: string): DefaultReactSuggestionItem[] 
     },
     {
       title: "Drawing",
-      subtext: "Sketch with your mouse, trackpad or pen",
+      subtext: "Sketch with your mouse, trackpad or pen, and add pictures",
       aliases: ["draw", "sketch", "canvas", "whiteboard", "pen"],
       group: "Media",
       icon: <PenTool size={18} />,
       onItemClick: () => {
-        insertOrUpdateBlockForSlashMenu(editor, { type: "drawing" });
+        // Opens the drawing window straight away.
+        const block = insertOrUpdateBlockForSlashMenu(editor, { type: "drawing" });
+        openDrawingWhenShown(block.id);
       },
     },
     {

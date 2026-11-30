@@ -40,6 +40,17 @@ describe("finding files", () => {
     ]);
   });
 
+  it("finds pictures placed in drawings", () => {
+    const content = [
+      {
+        type: "drawing",
+        props: { strokes: "[]", images: JSON.stringify([{ id: "a", url: `notebook://uploads/${UUID}.jpg`, x: 0, y: 0, w: 100, h: 80 }]) },
+        children: [],
+      },
+    ];
+    expect(filesInContent(content)).toEqual([{ url: `notebook://uploads/${UUID}.jpg`, name: "Picture in a drawing.jpg", kind: "image" }]);
+  });
+
   it("finds a row's Files & media values with the column's name", () => {
     const schema = {
       properties: [
