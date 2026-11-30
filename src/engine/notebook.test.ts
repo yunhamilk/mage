@@ -192,3 +192,20 @@ describe("links, lock and history", () => {
     expect((await nb.history(p.id)).map((v) => v.content)).toContainEqual(para("second draft"));
   });
 });
+
+describe("search", () => {
+  it("finds words anywhere: titles, page text and column values, all words required", async () => {
+    const nb = await open();
+    const tasks = nb.listPages().find((p) => p.title === "Tasks")!;
+    const status = tasks.schema!.properties.find((p) => p.name === "Status")!;
+    const row = nb.createPage({ parentId: tasks.id, title: "Call the dentist", props: { [status.id]: status.options![1].id } });
+    const page = nb.createPage({ title: "Recipes" });
+    nb.setContent(page.id, para("Grandma's lemon cake needs three lemons and a lot of butter"));
+    expect(nb.search("lemon butter").map((h) => h.id)).toEqual([page.id]);
+    expect(nb.search("butter lemon")[0].snippet).toContain("lemon cake");
+    expect(nb.search('"lemon cake"').map((h) => h.id)).toEqual([page.id]);
+    expect(nb.search('"cake lemon"')).toEqual([]);
+    expect(nb.search("dentist in progress").map((h) => h.id)).toEqual([row.id]); // status value
+    expect(nb.search("lemon dentist")).toEqual([]);
+  });
+});

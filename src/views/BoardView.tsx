@@ -82,10 +82,12 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                 onDragStart={(e) => e.dataTransfer.setData("text/row-id", r.id)}
                 onClick={() => navigate(pageHref(r.id))}
               >
-                <div className="card-title">
-                  {r.icon && <span>{r.icon} </span>}
-                  {r.title || <span className="muted">Untitled</span>}
-                </div>
+                {!view.hiddenProperties.includes("title") && (
+                  <div className="card-title">
+                    {r.icon && <span>{r.icon} </span>}
+                    {r.title || <span className="muted">Untitled</span>}
+                  </div>
+                )}
                 {cardProps.map((p) => {
                   const v = r.props[p.id];
                   if (v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length) || v === false)

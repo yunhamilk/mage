@@ -7,6 +7,7 @@ import { newProperty, updateView } from "../lib/schemaOps.ts";
 import { addDays, dayOf, monthGrid, parseDay, timeOf, formatTime, today } from "../lib/dates.ts";
 import { useStore } from "../store.ts";
 import { effectiveType } from "../lib/formula.ts";
+import { overlaps, slotFor, type Slot } from "../lib/conflicts.ts";
 import { navigate, pageHref } from "../lib/router.ts";
 import type { DatabaseApi } from "../components/useDatabase.ts";
 import { eventDays, eventTime, useCalendarEvents } from "../components/useCalendar.ts";
@@ -116,6 +117,16 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
           const inMonth = Number(d.slice(5, 7)) - 1 === ym.m;
           const items = byDay.get(d) ?? [];
           const evs = eventsByDay.get(d) ?? [];
+          // Timed things on this day that overlap each other.
+          const slots: Slot[] = [];
+          for (const r of items) {
+            const end = endProp ? r.props[endProp.id] : null;
+            const slot = slotFor(r.id, r.title || "Untitled", String(r.props[dateProp.id]), typeof end === "string" ? end : null);
+            if (slot && String(r.props[dateProp.id]).startsWith(d)) slots.push(slot);
+          }
+          for (const e of evs)
+            if (!e.allDay) slots.push({ id: e.id, title: e.title, start: Date.parse(e.start), end: Date.parse(e.end || e.start) });
+          const clash = overlaps(slots);
           return (
             <div
               key={d}
@@ -149,6 +160,7 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
               <div className="cal-day-head">
                 <button
                   className="cal-add"
+                  hidden={dateProp.type !== "date"}
                   title="New page on this day"
                   onClick={() => {
                     const row = addRow({ ...prefillFromFilters(view), [dateProp.id]: d });
@@ -162,11 +174,11 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
               {evs.map((e) => (
                 <a
                   key={e.id}
-                  className="cal-event"
+                  className={`cal-event ${clash.has(e.id) ? "conflict" : ""}`}
                   href={e.link}
                   target="_blank"
                   rel="noreferrer"
-                  title={`${e.title} (${e.source})`}
+                  title={`${e.title} (${e.source})${clash.has(e.id) ? `\nAt the same time as: ${clash.get(e.id)!.join(", ")}` : ""}`}
                 >
                   <span className="cal-dot" style={{ background: e.color }} />
                   {eventTime(e) && <span className="cal-time">{eventTime(e)}</span>}
@@ -179,8 +191,9 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
                 return (
                   <div
                     key={r.id}
-                    className={`cal-item ${isDone(r, schema) ? "done" : ""}`}
-                    draggable
+                    className={`cal-item ${isDone(r, schema) ? "done" : ""} ${clash.has(r.id) ? "conflict" : ""}`}
+                    title={clash.has(r.id) ? `At the same time as: ${clash.get(r.id)!.join(", ")}` : undefined}
+                    draggable={dateProp.type === "date"}
                     onDragStart={(e) => {
                       e.dataTransfer.setData("text/row-id", r.id);
                       e.dataTransfer.setData("text/from-day", d);

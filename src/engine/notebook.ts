@@ -147,24 +147,57 @@ export class Notebook {
     return (r.get("content")?.v as unknown[]) ?? [];
   }
 
-  private plainText(id: string): string {
+  /** The readable words of a page body (cached). */
+  textOf(id: string): string {
     if (!this.textCache.has(id)) this.textCache.set(id, extractText(this.getContent(id) ?? []));
     return this.textCache.get(id)!;
   }
 
-  search(q: string, limit = 20): { id: string; snippet: string }[] {
-    const needle = q.toLowerCase();
-    const hits: { id: string; snippet: string; inTitle: boolean; updated: string }[] = [];
+  /** A database row's column values as words (tags, status, text…), so search finds them too. */
+  private propText(page: PageMeta): string {
+    const schema = page.parentId ? this.getPage(page.parentId)?.schema : null;
+    if (!schema) return "";
+    const out: string[] = [];
+    for (const p of schema.properties) {
+      const v = page.props[p.id];
+      if (v === null || v === undefined || v === "" || p.type === "checkbox") continue;
+      if (p.options) {
+        const ids = Array.isArray(v) ? v : [v];
+        for (const id of ids) {
+          const o = p.options.find((x) => x.id === id);
+          if (o) out.push(o.name);
+        }
+      } else out.push(String(v));
+    }
+    return out.join(" ");
+  }
+
+  /**
+   * Searches every page's title, text and column values. All words must appear somewhere
+   * ("quoted phrases" stay together). Title matches come first, then the most recently edited.
+   */
+  search(q: string, limit = 50): { id: string; snippet: string }[] {
+    const terms = (q.toLowerCase().match(/"[^"]+"|\S+/g) ?? []).map((t) => t.replace(/^"|"$/g, "")).filter(Boolean);
+    if (!terms.length) return [];
+    const hits: { id: string; snippet: string; score: number; updated: string }[] = [];
     for (const p of this.listPages()) {
       if (p.trashedAt) continue;
-      const text = this.plainText(p.id);
-      const inTitle = p.title.toLowerCase().includes(needle);
-      const i = text.toLowerCase().indexOf(needle);
-      if (!inTitle && i < 0) continue;
-      const snippet = i < 0 ? "" : text.slice(Math.max(0, i - 40), i + q.length + 60);
-      hits.push({ id: p.id, snippet, inTitle, updated: p.updatedAt });
+      const title = p.title.toLowerCase();
+      const body = this.textOf(p.id);
+      const props = this.propText(p);
+      const hay = `${title}\n${body.toLowerCase()}\n${props.toLowerCase()}`;
+      if (!terms.every((t) => hay.includes(t))) continue;
+      const inTitle = terms.filter((t) => title.includes(t)).length;
+      // Show the body around the first word that isn't just in the title.
+      const lower = body.toLowerCase();
+      const at = terms.map((t) => lower.indexOf(t)).filter((i) => i >= 0).sort((a, b) => a - b)[0];
+      const snippet =
+        at !== undefined
+          ? (at > 40 ? "…" : "") + body.slice(Math.max(0, at - 40), at + 120).trim() + (at + 120 < body.length ? "…" : "")
+          : props;
+      hits.push({ id: p.id, snippet, score: inTitle * 10 + (title === terms.join(" ") ? 50 : 0), updated: p.updatedAt });
     }
-    hits.sort((a, b) => Number(b.inTitle) - Number(a.inTitle) || b.updated.localeCompare(a.updated));
+    hits.sort((a, b) => b.score - a.score || b.updated.localeCompare(a.updated));
     return hits.slice(0, limit).map(({ id, snippet }) => ({ id, snippet }));
   }
 
@@ -328,6 +361,9 @@ export class Notebook {
             const m = o.href.match(/^#\/p\/([^/?#]+)/);
             if (m && m[1] !== id) out.add(m[1]);
           }
+          // Task blocks point at their database row.
+          const props = o.props as Record<string, unknown> | undefined;
+          if (o.type === "task" && typeof props?.rowId === "string" && props.rowId) out.add(props.rowId);
           for (const k of ["content", "children", "rows", "cells"]) if (k in o) walk(o[k]);
         }
       };

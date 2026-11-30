@@ -355,6 +355,19 @@ function Toolbar({
       {propsPop.anchor && (
         <Popover anchor={propsPop.anchor} onClose={propsPop.close} width={260}>
           <div className="menu-hint">Shown in this view</div>
+          <MenuItem
+            icon={<PropIcon type="title" />}
+            right={view.hiddenProperties.includes(TITLE) ? <EyeOff size={14} /> : <Eye size={14} />}
+            onClick={() =>
+              setView({
+                hiddenProperties: view.hiddenProperties.includes(TITLE)
+                  ? view.hiddenProperties.filter((h) => h !== TITLE)
+                  : [...view.hiddenProperties, TITLE],
+              })
+            }
+          >
+            <span className={view.hiddenProperties.includes(TITLE) ? "muted" : ""}>Name</span>
+          </MenuItem>
           {schema.properties.map((p) => {
             const hidden = view.hiddenProperties.includes(p.id);
             return (

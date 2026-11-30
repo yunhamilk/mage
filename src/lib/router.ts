@@ -11,13 +11,15 @@ export type Route =
   | { name: "page"; id: string }
   | { name: "trash" }
   | { name: "settings"; query: URLSearchParams }
-  | { name: "graph"; focus: string | null };
+  | { name: "graph"; focus: string | null }
+  | { name: "all" };
 
 export function parseRoute(hash: string): Route {
   const [path, qs] = hash.replace(/^#/, "").split("?");
   const parts = path.split("/").filter(Boolean);
   if (parts[0] === "p" && parts[1]) return { name: "page", id: parts[1] };
   if (parts[0] === "trash") return { name: "trash" };
+  if (parts[0] === "all") return { name: "all" };
   if (parts[0] === "graph") return { name: "graph", focus: new URLSearchParams(qs ?? "").get("focus") };
   if (parts[0] === "settings") return { name: "settings", query: new URLSearchParams(qs ?? "") };
   return { name: "home" };

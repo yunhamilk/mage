@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Ellipsis, FileText, History, Lock, LockOpen, Network, Plus, Smile, Trash2 } from "lucide-react";
+import { Ellipsis, FileText, History, Lock, LockOpen, MoveHorizontal, Network, Plus, Smile, Trash2 } from "lucide-react";
 import { ancestors, displayTitle, isRow, sidebarChildren, useStore } from "../store.ts";
 import { PageIcon } from "../components/PageIcon.tsx";
 import { isDone } from "../lib/query.ts";
@@ -43,6 +43,8 @@ export function PageView({ id }: { id: string }) {
   const row = isRow(page, pages);
   const children = page.kind === "page" ? sidebarChildren(pages, id) : [];
   const locked = page.locked === true;
+  const fullByDefault = notebook().getSetting<boolean>("layout.fullWidth") === true;
+  const wide = page.kind === "database" || (page.fullWidth ?? fullByDefault);
   const linkedFrom = notebook()
     .backlinks(id)
     .map((x) => pages[x])
@@ -88,6 +90,15 @@ export function PageView({ id }: { id: string }) {
             </MenuItem>
             {page.kind === "page" && (
               <MenuItem
+                icon={<MoveHorizontal size={14} />}
+                right={<span className={`mini-switch ${wide ? "on" : ""}`} />}
+                onClick={() => update(id, { fullWidth: !wide })}
+              >
+                Full width
+              </MenuItem>
+            )}
+            {page.kind === "page" && (
+              <MenuItem
                 icon={<History size={14} />}
                 onClick={() => {
                   setShowHistory(true);
@@ -116,7 +127,7 @@ export function PageView({ id }: { id: string }) {
         )}
       </header>
 
-      <div className={`page-body ${page.kind === "database" ? "wide" : ""}`}>
+      <div className={`page-body ${wide ? "wide" : ""}`}>
         <div className="page-head">
           {page.icon ? (
             <button className="page-icon" disabled={locked} onClick={(e) => iconPop.open(e.currentTarget)}>

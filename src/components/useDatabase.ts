@@ -33,6 +33,7 @@ function addOptionTo(dbId: string, propId: string, name: string): SelectOption {
 }
 
 /** Makes a row in a real database. New rows start with the default status, like Notion. */
+export const createRowIn = (dbId: string, props: Record<string, PropertyValue>, title: string) => createRow(dbId, props, title);
 function createRow(dbId: string, props: Record<string, PropertyValue>, title: string) {
   const withDefaults = { ...props };
   for (const p of schemaOf(dbId).properties) {

@@ -18,6 +18,7 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
   const fixedColumns = combined || locked;
   const [menu, setMenu] = useState<{ prop: Property; anchor: HTMLElement } | null>(null);
   const visible = schema.properties.filter((p) => !view.hiddenProperties.includes(p.id));
+  const titleHidden = view.hiddenProperties.includes("title");
   const [focusRow, setFocusRow] = useState<string | null>(null);
 
   const addProperty = (anchor: HTMLElement) => {
@@ -31,11 +32,15 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
       <table className="db-table">
         <thead>
           <tr>
-            <th className="col-title">
-              <span className="th-inner">
-                <PropIcon type="title" /> Name
-              </span>
-            </th>
+            {titleHidden ? (
+              <th className="col-open" />
+            ) : (
+              <th className="col-title">
+                <span className="th-inner">
+                  <PropIcon type="title" /> Name
+                </span>
+              </th>
+            )}
             {visible.map((p) => (
               <th key={p.id}>
                 {fixedColumns ? (
@@ -66,6 +71,13 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
         <tbody>
           {rows.map((r) => (
             <tr key={r.id}>
+              {titleHidden ? (
+                <td className="col-open">
+                  <a className="open-only" href={pageHref(r.id)} title={r.title || "Open"}>
+                    <ArrowUpRight size={14} />
+                  </a>
+                </td>
+              ) : (
               <td className="col-title">
                 <div className="title-cell">
                   {r.icon && <span className="row-icon">{r.icon}</span>}
@@ -96,6 +108,7 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                   </span>
                 </div>
               </td>
+              )}
               {visible.map((p) => (
                 <td key={p.id} className={`cell-${p.type}`}>
                   <PropValue

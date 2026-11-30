@@ -13,7 +13,8 @@ import {
 import { linksSupported } from "../lib/calendar/links.ts";
 import { refreshCalendars, useCalendarStatus } from "../components/useCalendar.ts";
 import { setThemePref, useThemePref, type ThemePref } from "../components/theme.ts";
-import { useStore } from "../store.ts";
+import { displayTitle, useStore } from "../store.ts";
+import { taskDatabases } from "../components/blocks/Task.tsx";
 import { askNotificationPermission, notificationPermission, notify } from "../lib/notify.ts";
 import { CalendarLinks } from "./CalendarLinks.tsx";
 import { Plus, X } from "lucide-react";
@@ -22,6 +23,7 @@ import { ColorSwatch, addMyColor, myColors } from "../components/ColorPicker.tsx
 
 export function Settings() {
   const pref = useThemePref();
+  const [fullWidth, setFullWidth] = useState(() => notebook().getSetting<boolean>("layout.fullWidth") === true);
   return (
     <div className="simple-page">
       <h1>Settings</h1>
@@ -37,7 +39,23 @@ export function Settings() {
             </button>
           ))}
         </div>
+        <label className="setting-row">
+          <span>Full width pages (each page can still change it in its ••• menu)</span>
+          <span className="switch">
+            <input
+              type="checkbox"
+              checked={fullWidth}
+              onChange={(e) => {
+                notebook().setSetting("layout.fullWidth", e.target.checked);
+                setFullWidth(e.target.checked);
+              }}
+            />
+            <span />
+          </span>
+        </label>
       </section>
+
+      <TaskSettings />
 
       <ReminderSettings />
 
@@ -45,6 +63,42 @@ export function Settings() {
 
       <CalendarSettings />
     </div>
+  );
+}
+
+// ---------- Tasks ----------
+
+function TaskSettings() {
+  const pages = useStore((s) => s.pages);
+  const nb = notebook();
+  const [chosen, setChosen] = useState(() => nb.getSetting<string>("tasks.defaultDatabase") ?? "");
+  const dbs = taskDatabases(pages);
+  return (
+    <section className="settings-section">
+      <h2>Tasks</h2>
+      <p>
+        Type <em>/task</em> in any page to add a task that's also a row in a database, so it shows up in both places.
+      </p>
+      <label className="setting-row">
+        <span>New tasks go into</span>
+        <select
+          className="select sm"
+          style={{ width: "auto" }}
+          value={chosen}
+          onChange={(e) => {
+            nb.setSetting("tasks.defaultDatabase", e.target.value || null);
+            setChosen(e.target.value);
+          }}
+        >
+          <option value="">Ask me each time</option>
+          {dbs.map((d) => (
+            <option key={d.id} value={d.id}>
+              {displayTitle(d)}
+            </option>
+          ))}
+        </select>
+      </label>
+    </section>
   );
 }
 

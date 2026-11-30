@@ -19,14 +19,16 @@ import {
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import "@blocknote/core/fonts/inter.css";
 import "@blocknote/mantine/style.css";
-import { FileText, Link2, PenTool, Plus } from "lucide-react";
+import { CircleCheck, FileText, Link2, PenTool, Plus } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { ancestors, displayTitle, useStore } from "../store.ts";
 import { useTheme } from "./theme.ts";
 import { DrawingBlock } from "./blocks/Drawing.tsx";
+import { TaskBlock, defaultTaskDatabase } from "./blocks/Task.tsx";
+import { createRowIn } from "./useDatabase.ts";
 
 const schema = BlockNoteSchema.create({
-  blockSpecs: { ...defaultBlockSpecs, drawing: DrawingBlock() },
+  blockSpecs: { ...defaultBlockSpecs, drawing: DrawingBlock(), task: TaskBlock() },
 });
 type Editor = typeof schema.BlockNoteEditor;
 
@@ -112,6 +114,19 @@ function withExtras(items: DefaultReactSuggestionItem[], extras: DefaultReactSug
 
 function slashItems(editor: Editor): DefaultReactSuggestionItem[] {
   return [
+    {
+      title: "Task",
+      subtext: "A to-do that's also a row in a database",
+      aliases: ["todo", "to-do", "task", "action", "database"],
+      group: "Basic blocks",
+      icon: <CircleCheck size={18} />,
+      onItemClick: () => {
+        // With a usual database chosen, make the row right away; otherwise the block asks which one.
+        const db = defaultTaskDatabase();
+        const rowId = db ? createRowIn(db, {}, "").id : "";
+        insertOrUpdateBlockForSlashMenu(editor, { type: "task", props: { rowId } });
+      },
+    },
     {
       title: "Drawing",
       subtext: "Sketch with your mouse, trackpad or pen",
