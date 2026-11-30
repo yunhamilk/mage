@@ -28,6 +28,7 @@ import { TaskBlock, defaultTaskDatabase } from "./blocks/Task.tsx";
 import { InlineDatabaseBlock } from "./blocks/InlineDatabase.tsx";
 import { TEMPLATES } from "../lib/templates.ts";
 import { createRowIn } from "./useDatabase.ts";
+import { setEditorPage } from "./editorPage.ts";
 
 const schema = BlockNoteSchema.create({
   blockSpecs: { ...defaultBlockSpecs, drawing: DrawingBlock(), task: TaskBlock(), database: InlineDatabaseBlock() },
@@ -61,6 +62,7 @@ function EditorInner({ pageId, initial, readOnly }: { pageId: string; initial: u
     resolveFileUrl: (url) => api.resolveFileUrl(url),
   });
 
+  setEditorPage(editor, pageId);
   // Save a moment after you stop typing, and right away when leaving the page.
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirty = useRef(false);

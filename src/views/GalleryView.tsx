@@ -6,7 +6,6 @@ import { Plus } from "lucide-react";
 import type { PageMeta, Property, View } from "../lib/types.ts";
 import { groupRows, isDone, ruleColor } from "../lib/query.ts";
 import { tint } from "../lib/palette.ts";
-import { navigate, pageHref } from "../lib/router.ts";
 import { notebook } from "../engine/workspace.ts";
 import { api } from "../lib/api.ts";
 import { Chip, PropValue } from "../components/PropValue.tsx";
@@ -56,7 +55,7 @@ function Card({ row, view, dbApi, props }: { row: PageMeta; view: View; dbApi: D
     <div
       className={`gcard ${view.detailsOnHover ? "hover-details" : ""}`}
       style={ruleColor(row, view.colorRules, schema) ? { background: tint(ruleColor(row, view.colorRules, schema)!) } : undefined}
-      onClick={() => navigate(pageHref(row.id))}
+      onClick={() => dbApi.open(row.id)}
     >
       {view.cardPreview !== "none" && <Preview row={row} />}
       <div className="gcard-body">
@@ -105,7 +104,7 @@ export function GalleryView({ view, rows, dbApi }: { view: View; rows: PageMeta[
       {!view.hideNew && (
         <button
           className="gcard new"
-          onClick={() => navigate(pageHref(addRow({ ...prefillFromFilters(view), ...extra }).id))}
+          onClick={() => dbApi.open(addRow({ ...prefillFromFilters(view, dbApi.contextPageId), ...extra }).id)}
         >
           <Plus size={16} /> New
         </button>

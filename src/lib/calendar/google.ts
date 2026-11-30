@@ -4,6 +4,7 @@
 // Needs VITE_GOOGLE_CLIENT_ID (a free OAuth "Web application" client; see README).
 // Google's sign-in gives an access pass that lasts one hour; after that, one click reconnects.
 import type { CalendarEvent } from "./types.ts";
+import { notebook } from "../../engine/workspace.ts";
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 const SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
@@ -36,6 +37,13 @@ declare global {
 }
 
 export const googleConfigured = () => Boolean(CLIENT_ID);
+const offline = () => {
+  try {
+    return notebook().getSetting<boolean>("privacy.offline") === true;
+  } catch {
+    return false;
+  }
+};
 
 function readToken(): Token | null {
   try {
@@ -79,6 +87,7 @@ function loadGis(): Promise<void> {
 
 /** Opens Google's sign-in window. Call from a click. */
 export async function connectGoogle(): Promise<void> {
+  if (offline()) throw new Error("Offline mode is on (Settings), so the app won't connect to Google.");
   if (!CLIENT_ID) throw new Error("Google Calendar isn't set up in this copy of the app.");
   await loadGis();
   const again = readToken() !== null;

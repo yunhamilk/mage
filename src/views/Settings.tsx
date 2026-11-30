@@ -84,12 +84,60 @@ export function Settings() {
 
       <TaskSettings />
 
+      <PrivacySettings />
+
       <ReminderSettings />
 
       <ColorSettings />
 
       <CalendarSettings />
     </div>
+  );
+}
+
+// ---------- Offline mode & duplicating ----------
+
+function PrivacySettings() {
+  const nb = notebook();
+  const [offline, setOffline] = useState(() => nb.getSetting<boolean>("privacy.offline") === true);
+  const [copy, setCopy] = useState(() => nb.getSetting<boolean>("duplicate.addCopy") === true);
+  return (
+    <section className="settings-section">
+      <h2>Privacy &amp; habits</h2>
+      <label className="setting-row">
+        <span>
+          <strong>Offline mode.</strong> Never connect to the internet: no calendar downloads and no Google sign-in.
+          Your notes never leave this computer either way.
+        </span>
+        <span className="switch">
+          <input
+            type="checkbox"
+            checked={offline}
+            onChange={(e) => {
+              nb.setSetting("privacy.offline", e.target.checked);
+              setOffline(e.target.checked);
+              refreshCalendars();
+            }}
+          />
+          <span />
+        </span>
+      </label>
+      <label className="setting-row">
+        <span>Add "(copy)" to the names of duplicated pages</span>
+        <span className="switch">
+          <input
+            type="checkbox"
+            checked={copy}
+            onChange={(e) => {
+              nb.setSetting("duplicate.addCopy", e.target.checked);
+              setCopy(e.target.checked);
+            }}
+          />
+          <span />
+        </span>
+      </label>
+      <p className="muted small">Pages and rows always open as full pages (no pop-up previews).</p>
+    </section>
   );
 }
 

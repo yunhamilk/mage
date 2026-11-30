@@ -7,7 +7,7 @@ import { repeatKey } from "../lib/recurrence.ts";
 import { remindKey } from "../lib/automations.ts";
 import { timerProps } from "../components/RelationValue.tsx";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
-import { navigate, pageHref } from "../lib/router.ts";
+import { pageHref } from "../lib/router.ts";
 import { Chip, PropValue } from "../components/PropValue.tsx";
 import type { DatabaseApi } from "../components/useDatabase.ts";
 import { prefillFromFilters } from "./TableView.tsx";
@@ -105,7 +105,7 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                   e.dataTransfer.setData("text/row-id", r.id);
                   e.dataTransfer.setData("text/from-group", key);
                 }}
-                onClick={() => navigate(pageHref(r.id))}
+                onClick={() => dbApi.open(r.id)}
               >
                 {!view.hiddenProperties.includes("title") && (
                   <div className="card-title">
@@ -139,10 +139,10 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
               className="add-row"
               onClick={() => {
                 const row = addRow({
-                  ...prefillFromFilters(view),
+                  ...prefillFromFilters(view, dbApi.contextPageId),
                   [groupProp.id]: groupProp.type === "relation" ? (g.option ? [g.option.id] : []) : (g.option?.id ?? null),
                 });
-                navigate(pageHref(row.id));
+                dbApi.open(row.id);
               }}
             >
               <Plus size={14} /> New

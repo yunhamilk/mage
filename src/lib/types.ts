@@ -175,6 +175,8 @@ export interface DatabaseSchema {
   /** In a combined view, where "New" puts new rows. */
   defaultSource?: string;
   automations?: Automation[];
+  /** Rows are just their values (no page to open), for simple trackers and apps. */
+  simpleRows?: boolean;
 }
 
 /** A date property value: "2026-12-01" or "2026-12-01T14:30". */

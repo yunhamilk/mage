@@ -11,7 +11,6 @@ import { ruleColor } from "../lib/query.ts";
 import { tint } from "../lib/palette.ts";
 import { effectiveType } from "../lib/formula.ts";
 import { overlaps, slotFor, type Slot } from "../lib/conflicts.ts";
-import { navigate, pageHref } from "../lib/router.ts";
 import type { DatabaseApi } from "../components/useDatabase.ts";
 import { eventDays, eventTime, useCalendarEvents } from "../components/useCalendar.ts";
 import { prefillFromFilters } from "./TableView.tsx";
@@ -185,10 +184,11 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
           view={view}
           onCreate={(day, time) => {
             if (dateProp.type !== "date") return;
-            const row = addRow({ ...prefillFromFilters(view), [dateProp.id]: time ? `${day}T${time}` : day });
-            navigate(pageHref(row.id));
+            const row = addRow({ ...prefillFromFilters(view, dbApi.contextPageId), [dateProp.id]: time ? `${day}T${time}` : day });
+            dbApi.open(row.id);
           }}
           onMove={moveTo}
+          onOpen={dbApi.open}
         />
       ) : (
       <div className="cal-grid" style={{ gridTemplateColumns: `repeat(${weekdays.length}, minmax(0, 1fr))` }}>
@@ -247,8 +247,8 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
                   hidden={dateProp.type !== "date"}
                   title="New page on this day"
                   onClick={() => {
-                    const row = addRow({ ...prefillFromFilters(view), [dateProp.id]: d });
-                    navigate(pageHref(row.id));
+                    const row = addRow({ ...prefillFromFilters(view, dbApi.contextPageId), [dateProp.id]: d });
+                    dbApi.open(row.id);
                   }}
                 >
                   <Plus size={12} />
@@ -283,7 +283,7 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
                       e.dataTransfer.setData("text/row-id", r.id);
                       e.dataTransfer.setData("text/from-day", d);
                     }}
-                    onClick={() => navigate(pageHref(r.id))}
+                    onClick={() => dbApi.open(r.id)}
                   >
                     {r.icon && <span>{r.icon}</span>}
                     {r.props[repeatKey(dateProp.id)] && <Repeat size={11} className="cal-repeat" />}
@@ -299,7 +299,7 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
                     key={`${r.id}-repeat`}
                     className="cal-item repeat-ghost"
                     title={`Repeats ${REPEAT_LABELS[r.props[repeatKey(dateProp.id)] as RepeatKind].toLowerCase()}`}
-                    onClick={() => navigate(pageHref(r.id))}
+                    onClick={() => dbApi.open(r.id)}
                   >
                     <Repeat size={11} className="cal-repeat" />
                     {time && <span className="cal-time">{formatTime(time)}</span>}

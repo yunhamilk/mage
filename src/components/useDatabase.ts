@@ -126,6 +126,13 @@ export function useDatabase(dbId: string) {
     formulaErrors: view.errors,
     combined,
     sources: view.sources,
+    /** Opens a row's page (simple-row databases have no pages to open). */
+    open: (rowId: string) => {
+      if (!view.schema.simpleRows) window.location.hash = `/p/${rowId}`;
+    },
+    simple: view.schema.simpleRows === true,
+    /** The page this database is shown inside, if any (set by DatabaseView). */
+    contextPageId: null as string | null,
     /** Locked databases keep their columns and views as they are (rows can still be edited). */
     locked: db?.locked === true,
     ...actions,

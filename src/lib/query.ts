@@ -40,11 +40,41 @@ export function displayText(prop: Property | undefined, v: PropertyValue): strin
   return Array.isArray(v) ? v.join(", ") : String(v);
 }
 
-export function matchesFilter(row: PageMeta, f: Filter, schema: DatabaseSchema): boolean {
+/**
+ * Things a filter can refer to besides fixed values:
+ *   "@page"      the page this database is shown in (e.g. tasks of *this* project)
+ *   "$var:<id>"  a shared value you can change once for every view that uses it
+ */
+export interface QueryContext {
+  pageId?: string | null;
+  vars?: Record<string, string>; // shared value id → its text
+  pages?: Record<string, PageMeta>;
+}
+
+export const PAGE_REF = "@page";
+export const VAR_PREFIX = "$var:";
+
+/** A filter's value with "@page" and shared values filled in (choices matched by name). */
+export function resolveValue(raw: string, prop: Property | undefined, ctx?: QueryContext): string {
+  if (raw === PAGE_REF) return ctx?.pageId ?? "\u0000none";
+  if (!raw.startsWith(VAR_PREFIX)) return raw;
+  const text = (ctx?.vars?.[raw.slice(VAR_PREFIX.length)] ?? "").trim();
+  if (!text) return "";
+  if (prop?.options) return prop.options.find((o) => o.name.toLowerCase() === text.toLowerCase())?.id ?? "\u0000none";
+  if (prop?.type === "relation" && ctx?.pages) {
+    const hit = Object.values(ctx.pages).find(
+      (p) => p.parentId === prop.relation?.databaseId && !p.trashedAt && p.title.trim().toLowerCase() === text.toLowerCase(),
+    );
+    return hit?.id ?? "\u0000none";
+  }
+  return text;
+}
+
+export function matchesFilter(row: PageMeta, f: Filter, schema: DatabaseSchema, ctx?: QueryContext): boolean {
   const prop = findProp(schema, f.propertyId);
   if (f.propertyId !== TITLE && !prop) return true; // property was deleted: ignore filter
   const v = valueOf(row, f.propertyId);
-  const val = f.value ?? "";
+  const val = resolveValue(f.value ?? "", prop, ctx);
   switch (f.op) {
     case "is_empty":
       return isEmptyValue(v);
@@ -102,8 +132,9 @@ export function queryRows(
   schema: DatabaseSchema,
   filters: Filter[],
   sorts: Sort[],
+  ctx?: QueryContext,
 ): PageMeta[] {
-  const kept = rows.filter((r) => filters.every((f) => matchesFilter(r, f, schema)));
+  const kept = rows.filter((r) => filters.every((f) => matchesFilter(r, f, schema, ctx)));
   return kept.sort((a, b) => {
     for (const s of sorts) {
       const prop = findProp(schema, s.propertyId);

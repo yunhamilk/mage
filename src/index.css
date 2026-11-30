@@ -1003,6 +1003,9 @@ code.inline { font: 12px ui-monospace, Menlo, monospace; background: var(--bg-ho
 .big-number { text-align: center; padding: 40px 0; }
 .big-value { font-size: 64px; font-weight: 700; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }
 
+.select.narrow { flex: 0 0 90px !important; }
+.shared-values .editor-row .input { flex: 1; }
+
 /* ---------- Color rules ---------- */
 .color-rules { display: flex; flex-direction: column; gap: 6px; }
 .rule { border: 1px solid var(--border); border-radius: 8px; padding: 6px; }

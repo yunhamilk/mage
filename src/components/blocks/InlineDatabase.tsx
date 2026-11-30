@@ -7,14 +7,17 @@ import { displayTitle, useStore } from "../../store.ts";
 import { pageHref } from "../../lib/router.ts";
 import { DatabaseView } from "../../views/DatabaseView.tsx";
 import { PageIcon } from "../PageIcon.tsx";
+import { editorPage } from "../editorPage.ts";
 
 function InlineDatabaseView({
   dbId,
+  hostPage,
   editable,
   onChoose,
   onRemove,
 }: {
   dbId: string;
+  hostPage: string | null;
   editable: boolean;
   onChoose: (id: string) => void;
   onRemove: () => void;
@@ -73,7 +76,7 @@ function InlineDatabaseView({
           Open <ArrowUpRight size={12} />
         </a>
       </div>
-      <DatabaseView dbId={db.id} />
+      <DatabaseView dbId={db.id} contextPageId={hostPage} />
     </div>
   );
 }
@@ -84,6 +87,7 @@ export const InlineDatabaseBlock = createReactBlockSpec(
     render: ({ block, editor }) => (
       <InlineDatabaseView
         dbId={block.props.dbId}
+        hostPage={editorPage(editor)}
         editable={editor.isEditable}
         onChoose={(dbId) => editor.updateBlock(block, { props: { dbId } })}
         onRemove={() => editor.removeBlocks([block])}

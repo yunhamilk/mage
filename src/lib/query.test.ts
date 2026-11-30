@@ -102,3 +102,21 @@ describe("tasks", () => {
     }
   });
 });
+
+describe("synced filters", () => {
+  it("filters by the page the database is shown in", async () => {
+    const { queryRows, PAGE_REF } = await import("./query.ts");
+    const schema = { properties: [{ id: "proj", name: "Project", type: "relation" as const, relation: { databaseId: "P" } }], views: [] };
+    const rows = [toMeta({ parentId: "db", title: "A", props: { proj: ["p1"] } }, 1), toMeta({ parentId: "db", title: "B", props: { proj: ["p2"] } }, 2)];
+    const f = [{ id: "f", propertyId: "proj", op: "contains" as const, value: PAGE_REF }];
+    expect(queryRows(rows, schema, f, [], { pageId: "p2" }).map((r) => r.title)).toEqual(["B"]);
+    expect(queryRows(rows, schema, f, [], {}).map((r) => r.title)).toEqual([]);
+  });
+  it("uses a shared value, matching choices by name", async () => {
+    const { queryRows, VAR_PREFIX } = await import("./query.ts");
+    const { schema, list, status } = todo();
+    const f = [{ id: "f", propertyId: status.id, op: "is" as const, value: `${VAR_PREFIX}v1` }];
+    expect(queryRows(list, schema, f, [], { vars: { v1: "done" } }).map((r) => r.title)).toEqual(["Laundry"]);
+    expect(queryRows(list, schema, f, [], { vars: { v1: "Not started" } }).length).toBe(3);
+  });
+});

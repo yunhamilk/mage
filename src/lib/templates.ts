@@ -112,6 +112,31 @@ export const TEMPLATES: Template[] = [
     },
   },
   {
+    id: "simple",
+    name: "Simple table",
+    icon: "🧮",
+    description: "Just columns, no pages, for trackers and quick lists.",
+    build() {
+      const date: Property = { id: newId(), name: "Date", type: "date" };
+      const amount: Property = { id: newId(), name: "Amount", type: "number" };
+      const note: Property = { id: newId(), name: "Note", type: "text" };
+      return {
+        page: {
+          id: newId(),
+          kind: "database",
+          title: "",
+          icon: null,
+          schema: {
+            simpleRows: true,
+            properties: [date, amount, note],
+            views: [makeView("table", "Table", { hiddenProperties: ["title"], rowNumbers: true })],
+          },
+        },
+        rows: [],
+      };
+    },
+  },
+  {
     id: "combined",
     name: "Combined view",
     icon: "🔀",

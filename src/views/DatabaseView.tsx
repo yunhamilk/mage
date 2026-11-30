@@ -22,10 +22,9 @@ import {
   X,
 } from "lucide-react";
 import type { DatabaseSchema, Filter, FilterOp, PageMeta, Property, View, ViewType } from "../lib/types.ts";
-import { TITLE, queryRows } from "../lib/query.ts";
+import { PAGE_REF, TITLE, VAR_PREFIX, queryRows, type QueryContext } from "../lib/query.ts";
 import { removeProperty, updateView } from "../lib/schemaOps.ts";
 import { makeView, newId } from "../lib/templates.ts";
-import { navigate, pageHref } from "../lib/router.ts";
 import { today } from "../lib/dates.ts";
 import { effectiveType } from "../lib/formula.ts";
 import { MenuItem, Popover, usePopover } from "../components/Popover.tsx";
@@ -34,6 +33,7 @@ import { useDatabase, type DatabaseApi } from "../components/useDatabase.ts";
 import { displayTitle, useStore } from "../store.ts";
 import { PageIcon } from "../components/PageIcon.tsx";
 import { AutomationsDialog } from "../components/AutomationsDialog.tsx";
+import { setSharedValues, sharedValueMap, sharedValues, useSharedValuesVersion } from "../components/sharedFilters.ts";
 import { download, fileName, toCsv, toHtml } from "../lib/exporters.ts";
 import { printToPdf } from "../components/exportAll.ts";
 import { TableView, prefillFromFilters } from "./TableView.tsx";
@@ -78,16 +78,21 @@ function writeView(dbId: string, id: string) {
   }
 }
 
-export function DatabaseView({ dbId }: { dbId: string }) {
-  const dbApi = useDatabase(dbId);
+/** `contextPageId`: the page this database is shown inside (for "filter by this page"). */
+export function DatabaseView({ dbId, contextPageId = null }: { dbId: string; contextPageId?: string | null }) {
+  const dbApi = { ...useDatabase(dbId), contextPageId };
+  const pages = useStore((s) => s.pages);
+  const varsVersion = useSharedValuesVersion();
+  const ctx: QueryContext = { pageId: contextPageId, vars: sharedValueMap(), pages };
   const { schema, rows, setSchema } = dbApi;
   const [activeId, setActiveId] = useState<string | null>(() => readView(dbId));
   // A new combined view starts by choosing its databases; the list stays up until "Done".
   const [choosing, setChoosing] = useState(() => dbApi.combined && !dbApi.sources.length);
   const view = schema.views.find((v) => v.id === activeId) ?? schema.views[0];
   const shown = useMemo(
-    () => (view ? queryRows(rows, schema, view.filters, view.sorts) : []),
-    [rows, schema, view],
+    () => (view ? queryRows(rows, schema, view.filters, view.sorts, ctx) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, schema, view, contextPageId, pages, varsVersion],
   );
   const select = (id: string) => {
     setActiveId(id);
@@ -118,7 +123,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
   return (
     <div className="database">
       <ViewTabs dbApi={dbApi} active={view} onSelect={select} />
-      <Toolbar dbApi={dbApi} view={view} setView={setView} rows={shown} />
+      <Toolbar dbApi={dbApi} view={view} setView={setView} rows={shown} ctx={ctx} />
       {view.type === "table" && <TableView view={view} rows={shown} dbApi={dbApi} />}
       {view.type === "board" && <BoardView view={view} rows={shown} dbApi={dbApi} />}
       {view.type === "calendar" && <CalendarView view={view} rows={shown} dbApi={dbApi} />}
@@ -242,11 +247,13 @@ function Toolbar({
   view,
   setView,
   rows,
+  ctx,
 }: {
   dbApi: DatabaseApi;
   view: View;
   setView: (p: Partial<View>) => void;
   rows: PageMeta[];
+  ctx: QueryContext;
 }) {
   const { schema, addRow, locked, combined } = dbApi;
   const [automations, setAutomations] = useState(false);
@@ -268,7 +275,7 @@ function Toolbar({
           <Lock size={13} /> Columns and views are locked
         </span>
         <span className="spacer" />
-        <button className="btn primary sm" onClick={() => navigate(pageHref(addRow(prefillFromFilters(view)).id))}>
+        <button className="btn primary sm" onClick={() => dbApi.open(addRow(prefillFromFilters(view, dbApi.contextPageId)).id)}>
           New
         </button>
       </div>
@@ -376,14 +383,15 @@ function Toolbar({
       <button
         hidden={view.hideNew}
         className="btn primary sm"
-        onClick={() => navigate(pageHref(addRow(prefillFromFilters(view)).id))}
+        onClick={() => dbApi.open(addRow(prefillFromFilters(view, dbApi.contextPageId)).id)}
       >
         New
       </button>
 
       {filterPop.anchor && (
-        <Popover anchor={filterPop.anchor} onClose={filterPop.close} width={460}>
-          <FilterEditor view={view} setView={setView} dbApi={dbApi} />
+        <Popover anchor={filterPop.anchor} onClose={filterPop.close} width={480}>
+          <FilterEditor view={view} setView={setView} dbApi={dbApi} inPage={Boolean(ctx.pageId)} />
+          <SharedValuesEditor />
         </Popover>
       )}
 
@@ -739,11 +747,19 @@ function FilterEditor({
   view,
   setView,
   dbApi,
+  inPage = false,
 }: {
   view: View;
   setView: (p: Partial<View>) => void;
   dbApi: DatabaseApi;
+  inPage?: boolean;
 }) {
+  const shared = sharedValues();
+  const pagesNow = useStore.getState().pages;
+  const relationChoices = (p: Property) =>
+    Object.values(pagesNow)
+      .filter((r) => r.parentId === p.relation?.databaseId && !r.trashedAt)
+      .map((r) => ({ id: r.id, name: r.title || "Untitled" }));
   const { schema } = dbApi;
   const typeOf = (id: string) =>
     id === TITLE ? "title" : effectiveTypeOf(schema.properties.find((p) => p.id === id));
@@ -785,18 +801,30 @@ function FilterEditor({
               ))}
             </select>
             {needsValue &&
-              (prop?.options ? (
+              (prop?.options || prop?.type === "relation" ? (
                 <select
                   className="select"
                   value={f.value ?? ""}
                   onChange={(e) => change(i, { value: e.target.value })}
                 >
                   <option value="">Choose…</option>
-                  {prop.options.map((o) => (
+                  {prop.type === "relation" && (
+                    <option value={PAGE_REF}>{inPage ? "This page" : "This page (when shown inside a page)"}</option>
+                  )}
+                  {(prop.options ?? relationChoices(prop)).map((o) => (
                     <option key={o.id} value={o.id}>
                       {o.name}
                     </option>
                   ))}
+                  {shared.length > 0 && (
+                    <optgroup label="Shared values">
+                      {shared.map((v) => (
+                        <option key={v.id} value={VAR_PREFIX + v.id}>
+                          {v.name} ({v.value || "empty"})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               ) : type === "date" ? (
                 <select
@@ -810,13 +838,39 @@ function FilterEditor({
                   <option value="today">Today</option>
                   <option value="exact">A specific date</option>
                 </select>
+              ) : f.value?.startsWith(VAR_PREFIX) ? (
+                <select className="select" value={f.value} onChange={(e) => change(i, { value: e.target.value })}>
+                  <option value="">Type a value instead</option>
+                  {shared.map((v) => (
+                    <option key={v.id} value={VAR_PREFIX + v.id}>
+                      {v.name} ({v.value || "empty"})
+                    </option>
+                  ))}
+                </select>
               ) : (
-                <input
-                  className="input"
-                  value={f.value ?? ""}
-                  placeholder="Value"
-                  onChange={(e) => change(i, { value: e.target.value })}
-                />
+                <>
+                  <input
+                    className="input"
+                    value={f.value ?? ""}
+                    placeholder="Value"
+                    onChange={(e) => change(i, { value: e.target.value })}
+                  />
+                  {shared.length > 0 && (
+                    <select
+                      className="select narrow"
+                      value=""
+                      title="Use a shared value"
+                      onChange={(e) => e.target.value && change(i, { value: e.target.value })}
+                    >
+                      <option value="">Shared…</option>
+                      {shared.map((v) => (
+                        <option key={v.id} value={VAR_PREFIX + v.id}>
+                          {v.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </>
               ))}
             {needsValue && type === "date" && f.value && f.value !== "today" && (
               <input
@@ -1052,6 +1106,34 @@ function ChartOptions({ view, schema, setView }: { view: View; schema: DatabaseS
           ])}
         </select>
       </label>
+    </div>
+  );
+}
+
+/** Shared filter values: change one here and every view that filters by it follows. */
+function SharedValuesEditor() {
+  const [list, setList] = useState(sharedValues);
+  const save = (next: typeof list) => {
+    setList(next);
+    setSharedValues(next);
+  };
+  return (
+    <div className="shared-values">
+      <div className="menu-sep" />
+      <div className="menu-hint">Shared values (used by filters in any view)</div>
+      {list.map((v, i) => (
+        <div key={v.id} className="editor-row">
+          <input className="input" value={v.name} placeholder="Name, e.g. Current project" onChange={(e) => save(list.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+          <span className="muted">=</span>
+          <input className="input" value={v.value} placeholder="Value, e.g. Finals" onChange={(e) => save(list.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
+          <button className="icon-btn" aria-label="Delete shared value" onClick={() => save(list.filter((_, j) => j !== i))}>
+            <X size={14} />
+          </button>
+        </div>
+      ))}
+      <MenuItem icon={<Plus size={14} />} onClick={() => save([...list, { id: newId(), name: "", value: "" }])}>
+        Add a shared value
+      </MenuItem>
     </div>
   );
 }

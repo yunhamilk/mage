@@ -9,7 +9,7 @@ import { effectiveType } from "../lib/formula.ts";
 import { isDone, ruleColor } from "../lib/query.ts";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
 import { solid } from "../lib/palette.ts";
-import { navigate, pageHref } from "../lib/router.ts";
+import { pageHref } from "../lib/router.ts";
 import { useStore } from "../store.ts";
 import type { DatabaseApi } from "../components/useDatabase.ts";
 import { prefillFromFilters } from "./TableView.tsx";
@@ -127,7 +127,7 @@ export function TimelineView({ view, rows, dbApi }: { view: View; rows: PageMeta
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       setDrag(null);
-      if (!moved) return navigate(pageHref(item.row.id));
+      if (!moved) return dbApi.open(item.row.id);
       if (!item.start) return;
       let s = mode === "end" ? item.start : addDays(item.start, shift);
       let en = mode === "start" ? item.end! : addDays(item.end!, shift);
@@ -203,7 +203,7 @@ export function TimelineView({ view, rows, dbApi }: { view: View; rows: PageMeta
           {!view.hideNew && (
             <button
               className="add-row"
-              onClick={() => navigate(pageHref(addRow({ ...prefillFromFilters(view), [startProp.id]: t, ...(endProp ? { [endProp.id]: addDays(t, 2) } : {}) }).id))}
+              onClick={() => dbApi.open(addRow({ ...prefillFromFilters(view, dbApi.contextPageId), [startProp.id]: t, ...(endProp ? { [endProp.id]: addDays(t, 2) } : {}) }).id)}
             >
               + New
             </button>

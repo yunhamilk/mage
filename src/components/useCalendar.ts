@@ -25,8 +25,18 @@ const subscribe = (cb: () => void) => {
   return () => listeners.delete(cb);
 };
 
+/** Settings → Offline mode: the app never connects to the internet (no calendar downloads, no sign-in). */
+export function offlineMode(): boolean {
+  try {
+    return notebook().getSetting<boolean>("privacy.offline") === true;
+  } catch {
+    return false;
+  }
+}
+
 export function useCalendarStatus() {
   useSyncExternalStore(subscribe, () => version);
+  if (offlineMode()) return { google: "unavailable" as const, links: 0, any: false };
   const google = googleConfigured() ? googleState() : "unavailable";
   const links = calendarLinks().length;
   return { google, links, any: google === "connected" || google === "expired" || links > 0 };

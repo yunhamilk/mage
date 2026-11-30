@@ -39,7 +39,7 @@ function download(url: string): Promise<string> {
 
 /** Events from every calendar link between two moments (ISO strings). */
 export async function linkEvents(timeMin: string, timeMax: string): Promise<CalendarEvent[]> {
-  if (!linksSupported()) return [];
+  if (!linksSupported() || notebook().getSetting<boolean>("privacy.offline") === true) return [];
   const from = new Date(timeMin).getTime();
   const to = new Date(timeMax).getTime();
   const lists = await Promise.all(

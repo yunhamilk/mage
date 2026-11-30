@@ -5,7 +5,6 @@ import type { DatabaseSchema, PageMeta, Property, View } from "../lib/types.ts";
 import { addDays, dayOf, parseDay, timeOf, today } from "../lib/dates.ts";
 import { isDone, ruleColor } from "../lib/query.ts";
 import { solid, tint } from "../lib/palette.ts";
-import { navigate, pageHref } from "../lib/router.ts";
 import { eventTime, type CalendarEvent } from "../components/useCalendar.ts";
 
 const HOUR = 48; // pixels per hour
@@ -64,6 +63,7 @@ export function WeekGrid({
   view,
   onCreate,
   onMove,
+  onOpen,
 }: {
   days: string[];
   rows: PageMeta[];
@@ -74,6 +74,7 @@ export function WeekGrid({
   view: View;
   onCreate: (day: string, time: string | null) => void;
   onMove: (row: PageMeta, day: string, time: string | null) => void;
+  onOpen: (rowId: string) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -144,7 +145,7 @@ export function WeekGrid({
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       setDrag(null);
-      if (!moved) return navigate(pageHref(s.row!.id));
+      if (!moved) return onOpen(s.row!.id);
       const p = pointAt(ev.clientX, ev.clientY);
       onMove(s.row!, p.day, hhmm(Math.max(0, p.min - offset)));
     };
@@ -177,7 +178,7 @@ export function WeekGrid({
                   style={colorOf(it.row) ? { background: tint(colorOf(it.row)!) } : undefined}
                   draggable={dateProp.type === "date"}
                   onDragStart={(e) => e.dataTransfer.setData("text/row-id", it.row!.id)}
-                  onClick={() => navigate(pageHref(it.row!.id))}
+                  onClick={() => onOpen(it.row!.id)}
                 >
                   <span className="cal-label">{it.title || "Untitled"}</span>
                 </div>

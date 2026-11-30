@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Ellipsis, FileDown, FileText, History, Lock, LockOpen, MoveHorizontal, Network, Plus, Smile, Trash2 } from "lucide-react";
+import { Copy, Ellipsis, FileDown, FileText, History, Lock, LockOpen, MoveHorizontal, Network, Plus, Smile, Trash2 } from "lucide-react";
 import { ancestors, displayTitle, isRow, sidebarChildren, useStore } from "../store.ts";
 import { PageIcon } from "../components/PageIcon.tsx";
 import { isDone } from "../lib/query.ts";
@@ -19,6 +19,7 @@ import { useDatabase } from "../components/useDatabase.ts";
 import { Editor } from "../components/Editor.tsx";
 import { DatabaseView } from "./DatabaseView.tsx";
 import { HistoryDialog } from "../components/HistoryDialog.tsx";
+import { duplicate } from "../components/duplicate.ts";
 import { pageMarkdown, printToPdf } from "../components/exportAll.ts";
 import { download, fileName } from "../lib/exporters.ts";
 import { notebook } from "../engine/workspace.ts";
@@ -111,6 +112,24 @@ export function PageView({ id }: { id: string }) {
                 }}
               >
                 Version history
+              </MenuItem>
+            )}
+            <MenuItem
+              icon={<Copy size={14} />}
+              onClick={() => {
+                menuPop.close();
+                duplicate(id, true);
+              }}
+            >
+              Duplicate
+            </MenuItem>
+            {page.kind === "database" && page.schema && !page.schema.sources && (
+              <MenuItem
+                icon={<FileText size={14} />}
+                right={<span className={`mini-switch ${page.schema.simpleRows ? "" : "on"}`} />}
+                onClick={() => update(id, { schema: { ...page.schema!, simpleRows: !page.schema!.simpleRows } })}
+              >
+                Rows open as pages
               </MenuItem>
             )}
             <MenuItem icon={<Network size={14} />} onClick={() => navigate(`#/graph?focus=${id}`)}>

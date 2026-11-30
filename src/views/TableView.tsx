@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ArrowUpRight, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Copy, Plus, Trash2 } from "lucide-react";
+import { duplicate } from "../components/duplicate.ts";
 import type { PageMeta, Property, View } from "../lib/types.ts";
 import { isDone, ruleColor } from "../lib/query.ts";
 import { tint } from "../lib/palette.ts";
@@ -88,7 +89,7 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
           <tr>
             {view.rowNumbers && <th className="col-num">#</th>}
             {titleHidden ? (
-              <th className="col-open" />
+              !dbApi.simple && <th className="col-open" />
             ) : (
               <th className="col-title" style={sized("title", 300)}>
                 <span className="th-inner">
@@ -130,11 +131,13 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
             <tr key={r.id} style={ruleColor(r, view.colorRules, schema) ? { background: tint(ruleColor(r, view.colorRules, schema)!) } : undefined}>
               {view.rowNumbers && <td className="col-num">{i + 1}</td>}
               {titleHidden ? (
-                <td className="col-open">
-                  <a className="open-only" href={pageHref(r.id)} title={r.title || "Open"}>
-                    <ArrowUpRight size={14} />
-                  </a>
-                </td>
+                !dbApi.simple && (
+                  <td className="col-open">
+                    <a className="open-only" href={pageHref(r.id)} title={r.title || "Open"}>
+                      <ArrowUpRight size={14} />
+                    </a>
+                  </td>
+                )
               ) : (
               <td className="col-title">
                 <div className="title-cell" style={depth ? { paddingLeft: depth * 22 } : undefined}>
@@ -186,9 +189,14 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                         <Plus size={13} />
                       </button>
                     )}
-                    <a className="row-action" href={pageHref(r.id)} title="Open as page">
-                      <ArrowUpRight size={13} /> Open
-                    </a>
+                    {!dbApi.simple && (
+                      <a className="row-action" href={pageHref(r.id)} title="Open as page">
+                        <ArrowUpRight size={13} /> Open
+                      </a>
+                    )}
+                    <button className="row-action icon" title="Duplicate" onClick={() => duplicate(r.id)}>
+                      <Copy size={13} />
+                    </button>
                     <button
                       className="row-action icon"
                       title="Delete"
@@ -230,7 +238,7 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
       <button
         className="add-row"
         onClick={() => {
-          const row = addRow(prefillFromFilters(view));
+          const row = addRow(prefillFromFilters(view, dbApi.contextPageId));
           setFocusRow(row.id);
         }}
       >
@@ -256,11 +264,13 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
 }
 
 /** A new row made inside a filtered view should still show up in that view. */
-export function prefillFromFilters(view: View) {
+export function prefillFromFilters(view: View, pageId?: string | null) {
   const props: Record<string, string | boolean | string[]> = {};
   for (const f of view.filters) {
     if (f.propertyId === "title") continue;
-    if (f.op === "is" && f.value) props[f.propertyId] = f.value;
+    // A new row in "tasks of this page" is linked to this page.
+    if (f.op === "contains" && f.value === "@page" && pageId) props[f.propertyId] = [pageId];
+    else if (f.op === "is" && f.value && !f.value.startsWith("$var:")) props[f.propertyId] = f.value;
     if (f.op === "checked") props[f.propertyId] = true;
   }
   return props;
