@@ -4,14 +4,14 @@ import { create } from "zustand";
 import { api } from "./lib/api.ts";
 import type { NewPage, PageMeta, PagePatch, PropertyValue } from "./lib/types.ts";
 import { notebook } from "./engine/workspace.ts";
-import { isDone } from "./lib/query.ts";
+import { isDone, matchesFilter } from "./lib/query.ts";
 import { nextOccurrence, withoutRepeat } from "./lib/recurrence.ts";
 import { fitValue, runActions, triggeredBy } from "./lib/automations.ts";
 import { run } from "./lib/formula.ts";
 import { Computer } from "./lib/compute.ts";
 import { nextColor } from "./lib/schemaOps.ts";
 import { notify } from "./lib/notify.ts";
-import type { Automation, Property } from "./lib/types.ts";
+import type { Automation, AutomationAction, Filter, Property } from "./lib/types.ts";
 import { fromTemplate, isTemplateRow } from "./lib/rowTemplates.ts";
 
 interface State {
@@ -123,36 +123,54 @@ function optionFor(dbId: string, propId: string, name: string): string {
   return option.id;
 }
 
-/** Does what an automation says for one row (set values, notify). Used by the scheduler too. */
-export function runAutomation(a: Automation, rowId: string) {
+/** Where a set of steps runs: a row (button column, automation), and/or a page with a button in it. */
+export interface StepContext {
+  /** The page the button is in (for "open this page", {Name} and notifications). */
+  pageId?: string;
+  /** Adds a line right under the button (only buttons inside pages can). */
+  insert?: (kind: "paragraph" | "checkListItem" | "bulletListItem" | "heading", text: string) => void;
+}
+
+const EMPTY_SCHEMA = { properties: [], views: [] };
+
+/**
+ * Does what an automation (or a button) says. With a row: set its values, link new rows to it…
+ * Without one (a button in an ordinary page), only the steps that don't need a row run.
+ */
+export function runAutomation(a: Automation, rowId: string | null, ctx: StepContext = {}) {
   if (automationDepth > 3) return;
   const nb = notebook();
-  const raw = nb.getPage(rowId);
-  const db = raw?.parentId ? nb.getPage(raw.parentId) : null;
-  if (!raw || !db?.schema) return;
+  const raw = rowId ? nb.getPage(rowId) : undefined;
+  const db = raw?.parentId ? nb.getPage(raw.parentId) : undefined;
+  if (rowId && (!raw || !db?.schema)) return;
   const calc = new Computer(useStore.getState().pages);
-  const schema = calc.schema(db.id);
-  const row = calc.row(rowId) ?? raw;
-  const { props, messages, creates, related } = runActions(a, row, schema, (propId, name) => optionFor(db.id, propId, name));
-  const opens: string[] = [];
+  const schema = db ? calc.schema(db.id) : EMPTY_SCHEMA;
+  const host = ctx.pageId ? nb.getPage(ctx.pageId) : undefined;
+  const row: PageMeta = raw
+    ? (calc.row(raw.id) ?? raw)
+    : { id: host?.id ?? "", parentId: null, kind: "page", title: host?.title ?? "", icon: null, schema: null, props: {}, position: 0, createdAt: "", updatedAt: "", trashedAt: null };
+  const { props, messages, creates, related, edits, opens, inserts } = runActions(a, row, schema, (propId, name) =>
+    db ? optionFor(db.id, propId, name) : name,
+  );
+  const goTo: string[] = [];
   automationDepth++;
   try {
-    let current = { ...raw.props, ...props };
-    if (Object.keys(props).length) useStore.getState().update(rowId, { props: current });
+    let current = { ...(raw?.props ?? {}), ...props };
+    if (raw && Object.keys(props).length) useStore.getState().update(raw.id, { props: current });
     // New rows (in this or another database), maybe from a template, linked back to this one.
     for (const c of creates) {
       const target = nb.getPage(c.databaseId);
       if (!target?.schema) continue;
-      const made = createFromTemplate(target.id, c.templateId, defaultStatus(target.schema), c.title);
-      if (c.open) opens.push(made.id);
-      if (c.linkVia) {
+      const made = createFromTemplate(target.id, c.templateId ?? null, defaultStatus(target.schema), c.title);
+      if (c.open) goTo.push(made.id);
+      if (c.linkVia && raw) {
         const ids = Array.isArray(current[c.linkVia]) ? (current[c.linkVia] as string[]) : [];
         current = { ...current, [c.linkVia]: [...ids, made.id] };
-        useStore.getState().update(rowId, { props: current });
+        useStore.getState().update(raw.id, { props: current });
       }
     }
     // Change a column in every linked row.
-    for (const r of related) {
+    for (const r of raw ? related : []) {
       const rel = schema.properties.find((p) => p.id === r.relationId);
       const targetDb = rel?.relation ? nb.getPage(rel.relation.databaseId) : null;
       const targetProp = targetDb?.schema?.properties.find((p) => p.id === r.propId);
@@ -162,7 +180,7 @@ export function runAutomation(a: Automation, rowId: string) {
         const target = tcalc.row(id);
         if (!target) continue;
         try {
-          const v = fitValue(targetProp, run(r.formula, { row: target, schema: tcalc.schema(targetDb.id) }), (name) =>
+          const v = fitValue(targetProp, run(r.formula, tcalc.context(target, tcalc.schema(targetDb.id))), (name) =>
             optionFor(targetDb.id, targetProp.id, name),
           );
           useStore.getState().update(id, { props: { ...nb.getPage(id)!.props, [targetProp.id]: v } });
@@ -171,11 +189,65 @@ export function runAutomation(a: Automation, rowId: string) {
         }
       }
     }
+    // Change a column in many rows of a database at once.
+    for (const e of edits) editRowsIn(e);
+    for (const i of inserts) ctx.insert?.(i.kind, i.text);
   } finally {
     automationDepth--;
   }
-  for (const m of messages) notify({ title: m, body: db.title ? `From ${db.title}` : undefined, pageId: rowId });
-  if (opens.length) window.location.hash = `/p/${opens[opens.length - 1]}`;
+  for (const m of messages) notify({ title: m, body: db?.title ? `From ${db.title}` : undefined, pageId: rowId ?? ctx.pageId });
+  for (const o of opens) {
+    if (o.url) window.open(/^[a-z][a-z0-9+.-]*:/i.test(o.url) ? o.url : `https://${o.url}`, "_blank", "noopener");
+    else if (o.pageId) goTo.push(o.pageId === "@this" ? (rowId ?? ctx.pageId ?? "") : o.pageId);
+  }
+  const last = goTo.filter(Boolean).pop();
+  if (last) window.location.hash = `/p/${last}`;
+}
+
+/** Sets a column in every row of a database that matches the conditions. Returns how many changed. */
+function editRowsIn(e: { databaseId: string; filters: Filter[]; propId: string; formula: string }): number {
+  const nb = notebook();
+  const db = nb.getPage(e.databaseId);
+  const target = db?.schema?.properties.find((p) => p.id === e.propId);
+  if (!db?.schema || !target || ["formula", "rollup", "button"].includes(target.type)) return 0;
+  const calc = new Computer(useStore.getState().pages);
+  const schema = calc.schema(db.id);
+  const rows = calc.rows(db.id).filter((r) => e.filters.every((f) => matchesFilter(r, f, schema)));
+  let changed = 0;
+  for (const r of rows) {
+    try {
+      const v = fitValue(target, run(e.formula, calc.context(r, schema)), (name) => optionFor(db.id, target.id, name));
+      const cur = nb.getPage(r.id);
+      if (!cur) continue;
+      useStore.getState().update(r.id, { props: { ...cur.props, [target.id]: v } });
+      changed++;
+    } catch {
+      /* a broken formula changes nothing */
+    }
+  }
+  return changed;
+}
+
+/**
+ * Runs a button's steps in order. An "Ask first" step asks "Are you sure?"; saying no stops
+ * there. `rowId`: the row the button belongs to (a button column, or a button inside a row's page).
+ */
+export function runSteps(actions: AutomationAction[], rowId: string | null, ctx: StepContext = {}, label = "") {
+  let batch: AutomationAction[] = [];
+  const flush = () => {
+    if (batch.length)
+      runAutomation({ id: "button", name: label, enabled: true, createdAt: "", trigger: { type: "created" }, actions: batch }, rowId, ctx);
+    batch = [];
+  };
+  for (const act of actions) {
+    if (act.type !== "confirm") {
+      batch.push(act);
+      continue;
+    }
+    flush();
+    if (!window.confirm(act.message.trim() || "Are you sure?")) return;
+  }
+  flush();
 }
 
 /**
@@ -200,11 +272,7 @@ export function createFromTemplate(
 /** Runs a button column's steps on one row. */
 export function runButton(rowId: string, prop: Property) {
   const actions = prop.button?.actions ?? [];
-  if (!actions.length) return;
-  runAutomation(
-    { id: `button:${prop.id}`, name: prop.button?.label ?? prop.name, enabled: true, createdAt: "", trigger: { type: "created" }, actions },
-    rowId,
-  );
+  if (actions.length) runSteps(actions, rowId, { pageId: rowId }, prop.button?.label ?? prop.name);
 }
 
 /** A new row's starting status ("Not started"), like Notion. */

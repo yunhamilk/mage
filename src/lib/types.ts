@@ -178,6 +178,14 @@ export type AutomationAction =
   | { type: "createRow"; databaseId: string; title: string; linkVia?: string; templateId?: string; open?: boolean }
   /** Start, stop, or start/stop a time tracking column's clock. */
   | { type: "timer"; propId: string; mode: "toggle" | "start" | "stop" }
+  /** Change a column in every row of a database that matches the conditions (no conditions = every row). */
+  | { type: "editRows"; databaseId: string; filters: Filter[]; propId: string; formula: string }
+  /** Buttons: open a page ("@this" = the button's own page or row) or a link. */
+  | { type: "open"; pageId?: string; url?: string }
+  /** Buttons in pages: add a line right under the button ({today} and {Name} are filled in). */
+  | { type: "insert"; kind: "paragraph" | "checkListItem" | "bulletListItem" | "heading"; text: string }
+  /** Buttons: ask "Are you sure?" and stop if the answer is no. */
+  | { type: "confirm"; message: string }
   /** Change a column in every row linked through a relation (e.g. mark a project's tasks Done). */
   | { type: "updateRelated"; relationId: string; propId: string; formula: string };
 

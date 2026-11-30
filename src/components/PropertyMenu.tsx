@@ -13,7 +13,7 @@ import { displayTitle } from "../store.ts";
 import { ColorPicker, ColorSwatch, myColors } from "./ColorPicker.tsx";
 import { PropIcon } from "./PropIcon.tsx";
 import type { DatabaseApi } from "./useDatabase.ts";
-import { ActionsEditor } from "./AutomationsDialog.tsx";
+import { ActionsEditor, ROW_BUTTON_STEPS } from "./AutomationsDialog.tsx";
 
 const GROUP_LABELS: Record<StatusGroup, string> = {
   todo: "To-do",
@@ -65,7 +65,7 @@ export function PropertyMenu({
     if (type === "button") {
       // A handy start: a button that starts/stops the first time tracking clock.
       const timer = schema.properties.find((p) => p.type === "timer");
-      next.button = { label: timer ? "Start / stop" : prop.name, actions: timer ? [{ type: "timer", propId: timer.id, mode: "toggle" }] : [] };
+      next.button = { label: timer ? "Start / stop" : next.name, actions: timer ? [{ type: "timer", propId: timer.id, mode: "toggle" }] : [] };
     }
     if (prop.type === "relation" && prop.relation?.reverseId) setTwoWay(prop, false);
     setSchema(updateProperty(useStore.getState().pages[dbId]?.schema ?? schema, prop.id, next));
@@ -77,7 +77,7 @@ export function PropertyMenu({
   };
 
   return (
-    <Popover anchor={anchor} onClose={onClose} width={prop.type === "button" ? 460 : 280}>
+    <Popover anchor={anchor} onClose={onClose} width={prop.type === "button" ? 480 : 280} className={prop.type === "button" ? "tall" : undefined}>
       <div className="prop-menu">
         <input
           autoFocus
@@ -244,10 +244,11 @@ function ButtonSettings({
       <div className="menu-hint">Button text</div>
       <input className="input sm" value={cfg.label} placeholder={prop.name} onChange={(e) => onChange({ ...cfg, label: e.target.value })} />
       <div className="menu-hint">When clicked</div>
-      <ActionsEditor actions={cfg.actions} dbApi={dbApi} first="Do" onChange={(actions) => onChange({ ...cfg, actions })} />
+      <ActionsEditor actions={cfg.actions} dbApi={dbApi} first="First" kinds={ROW_BUTTON_STEPS} onChange={(actions) => onChange({ ...cfg, actions })} />
       {!cfg.actions.length && (
         <p className="muted small">
-          Add a step: start or stop a time tracking clock, add a page from a template, set columns, or notify you.
+          Add as many steps as you like: set columns, start or stop the clock, add or edit pages, open a page or link, notify you,
+          or ask "Are you sure?" first.
         </p>
       )}
     </div>

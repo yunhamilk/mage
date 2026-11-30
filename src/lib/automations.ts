@@ -1,10 +1,10 @@
 // Reminders and automations: deciding when they're due and what they change.
 // No React and no saving here; the store and the scheduler do that.
-import type { Automation, DatabaseSchema, PageMeta, Property, PropertyValue } from "./types.ts";
+import type { Automation, AutomationAction, DatabaseSchema, PageMeta, Property, PropertyValue } from "./types.ts";
 import { effectiveType, run, toPropertyValue, toText, type FVal } from "./formula.ts";
 import { Computer } from "./compute.ts";
 import { displayText, isDone } from "./query.ts";
-import { formatDate } from "./dates.ts";
+import { formatDate, toDay } from "./dates.ts";
 
 // ---------- reminders on dates ----------
 
@@ -128,9 +128,12 @@ export function fitValue(p: Property, v: FVal, optionFor: (name: string) => stri
   }
 }
 
-/** "{Name} is due {Due}" → "Essay is due Dec 10". */
-export function fillIn(message: string, row: PageMeta, schema: DatabaseSchema): string {
+/** "{Name} is due {Due}" → "Essay is due Dec 10". {today} and {now} are the date and time now. */
+export function fillIn(message: string, row: PageMeta, schema: DatabaseSchema, now = new Date()): string {
   return message.replace(/\{([^}]+)\}/g, (all, name: string) => {
+    const own = schema.properties.some((p) => p.name.trim().toLowerCase() === name.trim().toLowerCase());
+    if (!own && /^today$/i.test(name.trim())) return formatDate(toDay(now));
+    if (!own && /^now$/i.test(name.trim())) return now.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
     if (/^(name|title)$/i.test(name.trim()) && !schema.properties.some((p) => p.name.toLowerCase() === name.trim().toLowerCase()))
       return row.title || "Untitled";
     const p = schema.properties.find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase());
@@ -156,11 +159,17 @@ export function runActions(
   messages: string[];
   creates: { databaseId: string; title: string; linkVia?: string; templateId?: string; open?: boolean }[];
   related: { relationId: string; propId: string; formula: string }[];
+  edits: Extract<AutomationAction, { type: "editRows" }>[];
+  opens: { pageId?: string; url?: string }[];
+  inserts: { kind: Extract<AutomationAction, { type: "insert" }>["kind"]; text: string }[];
 } {
   const props: Record<string, PropertyValue> = {};
   const messages: string[] = [];
   const creates: { databaseId: string; title: string; linkVia?: string; templateId?: string; open?: boolean }[] = [];
   const related: { relationId: string; propId: string; formula: string }[] = [];
+  const edits: Extract<AutomationAction, { type: "editRows" }>[] = [];
+  const opens: { pageId?: string; url?: string }[] = [];
+  const inserts: { kind: Extract<AutomationAction, { type: "insert" }>["kind"]; text: string }[] = [];
   let current = row;
   for (const act of a.actions) {
     if (act.type === "notify") {
@@ -196,6 +205,19 @@ export function runActions(
       related.push({ relationId: act.relationId, propId: act.propId, formula: act.formula });
       continue;
     }
+    if (act.type === "editRows") {
+      edits.push(act);
+      continue;
+    }
+    if (act.type === "open") {
+      if (act.pageId || act.url) opens.push({ pageId: act.pageId, url: act.url ? fillIn(act.url, current, schema) : undefined });
+      continue;
+    }
+    if (act.type === "insert") {
+      inserts.push({ kind: act.kind, text: fillIn(act.text, current, schema) });
+      continue;
+    }
+    if (act.type === "confirm") continue; // asked by whoever runs the steps (a button)
     const p = schema.properties.find((x) => x.id === act.propId);
     if (!p || p.type === "formula") continue;
     let value: PropertyValue;
@@ -211,5 +233,5 @@ export function runActions(
     // Later steps see earlier changes (e.g. set a date, then notify with it).
     current = { ...current, props: { ...current.props, [p.id]: value } };
   }
-  return { props, messages, creates, related };
+  return { props, messages, creates, related, edits, opens, inserts };
 }

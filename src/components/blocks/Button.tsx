@@ -1,39 +1,94 @@
-// A button in any page: one click adds a page to a database, from one of its templates if you like
-// (e.g. "New meeting notes" or "Today's journal"), and opens it.
+// A button in any page. When clicked, it runs the steps you give it, in order: add a page to a
+// database (from a template), edit pages, open a page or link, add a to-do under the button,
+// notify you, ask "Are you sure?" first… In a database row's page it can also change that row.
 import { useState } from "react";
 import { createReactBlockSpec } from "@blocknote/react";
 import { MousePointerClick, Settings2 } from "lucide-react";
-import { displayTitle, useStore } from "../../store.ts";
-import { templatesOf } from "../../lib/rowTemplates.ts";
-import { createRowIn } from "../useDatabase.ts";
-import { taskDatabases } from "./Task.tsx";
+import { runSteps, useStore } from "../../store.ts";
+import type { AutomationAction } from "../../lib/types.ts";
+import { useDatabase } from "../useDatabase.ts";
+import { editorPage } from "../editorPage.ts";
 import { Popover, usePopover } from "../Popover.tsx";
+import { ActionsEditor, PAGE_BUTTON_STEPS, ROW_BUTTON_STEPS } from "../AutomationsDialog.tsx";
 
-interface ButtonProps {
-  label: string;
-  databaseId: string;
-  templateId: string;
-  title: string;
-  open: boolean;
+type InsertKind = "paragraph" | "checkListItem" | "bulletListItem" | "heading";
+
+/** The steps saved in the block (older buttons kept one "add a page" step in separate settings). */
+function stepsOf(p: Record<string, unknown>): AutomationAction[] {
+  try {
+    const list = JSON.parse(String(p.steps || "[]"));
+    if (Array.isArray(list) && list.length) return list as AutomationAction[];
+  } catch {
+    /* fall through */
+  }
+  if (p.databaseId)
+    return [
+      { type: "createRow", databaseId: String(p.databaseId), templateId: String(p.templateId || "") || undefined, title: String(p.title || ""), open: p.open !== false },
+    ];
+  return [];
 }
 
-function ButtonView({ cfg, editable, onChange }: { cfg: ButtonProps; editable: boolean; onChange: (p: Partial<ButtonProps>) => void }) {
+function ButtonView({
+  label,
+  steps,
+  pageId,
+  editable,
+  onChange,
+  insert,
+}: {
+  label: string;
+  steps: AutomationAction[];
+  pageId: string | null;
+  editable: boolean;
+  onChange: (label: string, steps: AutomationAction[]) => void;
+  insert: (kind: InsertKind, text: string) => void;
+}) {
   const pages = useStore((s) => s.pages);
+  const page = pageId ? pages[pageId] : undefined;
+  // In a database row's page, the button can also change that row ("set a column", the clock…).
+  const rowDb = page?.parentId && pages[page.parentId]?.kind === "database" ? page.parentId : "";
+  const dbApi = useDatabase(rowDb);
   const pop = usePopover();
-  const [setup, setSetup] = useState(!cfg.databaseId);
-  const db = pages[cfg.databaseId];
-  const ready = db && !db.trashedAt && db.schema;
+  const [setup, setSetup] = useState(!steps.length && !label);
   const run = () => {
-    if (!ready) return setSetup(true);
-    const made = createRowIn(db.id, {}, cfg.title.trim(), cfg.templateId || null);
-    if (cfg.open) window.location.hash = `/p/${made.id}`;
+    if (!steps.length) return setSetup(true);
+    runSteps(steps, rowDb ? pageId : null, { pageId: pageId ?? undefined, insert }, label);
   };
-  const settings = <ButtonSettings cfg={cfg} onChange={onChange} onDone={() => (setSetup(false), pop.close())} />;
-  if (setup && editable) return <div className="button-block setup" contentEditable={false}>{settings}</div>;
+  const settings = (
+    <div className="button-setup">
+      <div className="menu-hint">Button text</div>
+      <input className="input sm" value={label} placeholder="e.g. New meeting notes" onChange={(e) => onChange(e.target.value, steps)} />
+      <div className="menu-hint">When clicked</div>
+      <ActionsEditor
+        actions={steps}
+        dbApi={rowDb ? dbApi : null}
+        first="First"
+        kinds={rowDb ? [...ROW_BUTTON_STEPS, "insert"] : PAGE_BUTTON_STEPS}
+        onChange={(next) => onChange(label, next)}
+      />
+      {!steps.length && (
+        <p className="muted small">
+          Add steps, in order: add a page to a database (from a template), edit pages, open a page or link, add a to-do below
+          the button, notify you, or ask "Are you sure?" first.
+        </p>
+      )}
+      <div className="button-setup-foot">
+        <button className="btn primary sm" onClick={() => (setSetup(false), pop.close())}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+  if (setup && editable)
+    return (
+      <div className="button-block setup" contentEditable={false}>
+        {settings}
+      </div>
+    );
   return (
     <div className="button-block" contentEditable={false}>
-      <button className="page-button" onClick={run} title={ready ? `Adds a page to ${displayTitle(db)}` : "Choose what this button does"}>
-        <MousePointerClick size={14} /> {cfg.label || "Button"}
+      <button className="page-button" onClick={run} title={steps.length ? undefined : "Choose what this button does"}>
+        <MousePointerClick size={14} /> {label || "Button"}
       </button>
       {editable && (
         <button className="icon-btn sm button-gear" aria-label="Button settings" onClick={(e) => pop.toggle(e.currentTarget)}>
@@ -41,69 +96,10 @@ function ButtonView({ cfg, editable, onChange }: { cfg: ButtonProps; editable: b
         </button>
       )}
       {pop.anchor && (
-        <Popover anchor={pop.anchor} onClose={pop.close} width={340}>
+        <Popover anchor={pop.anchor} onClose={pop.close} width={520}>
           {settings}
         </Popover>
       )}
-    </div>
-  );
-}
-
-function ButtonSettings({ cfg, onChange, onDone }: { cfg: ButtonProps; onChange: (p: Partial<ButtonProps>) => void; onDone: () => void }) {
-  const pages = useStore((s) => s.pages);
-  const dbs = taskDatabases(pages);
-  const templates = cfg.databaseId ? templatesOf(pages, cfg.databaseId) : [];
-  return (
-    <div className="button-setup">
-      <div className="menu-hint">Button text</div>
-      <input className="input sm" value={cfg.label} placeholder="e.g. New meeting notes" onChange={(e) => onChange({ label: e.target.value })} />
-      <div className="menu-hint">When clicked, add a page to</div>
-      {dbs.length ? (
-        <select className="select sm" value={cfg.databaseId} onChange={(e) => onChange({ databaseId: e.target.value, templateId: "" })}>
-          <option value="" disabled>
-            Choose a database…
-          </option>
-          {dbs.map((d) => (
-            <option key={d.id} value={d.id}>
-              {displayTitle(d)}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <p className="muted small">Make a database first (+ → To-do list).</p>
-      )}
-      {templates.length > 0 && (
-        <>
-          <div className="menu-hint">Starting from</div>
-          <select className="select sm" value={cfg.templateId} onChange={(e) => onChange({ templateId: e.target.value })}>
-            <option value="">A blank page</option>
-            {templates.map((t) => (
-              <option key={t.id} value={t.id}>
-                Template: {displayTitle(t)}
-              </option>
-            ))}
-          </select>
-        </>
-      )}
-      {cfg.databaseId && !templates.length && (
-        <p className="muted small">Tip: make a template with that database's New ▾ menu to start pages with ready-made content.</p>
-      )}
-      <div className="menu-hint">Name of the new page</div>
-      <input
-        className="input sm"
-        value={cfg.title}
-        placeholder={cfg.templateId ? "The template's name" : "Untitled"}
-        title="Use {today} for today's date"
-        onChange={(e) => onChange({ title: e.target.value })}
-      />
-      <label className="check-label">
-        <input type="checkbox" checked={cfg.open} onChange={(e) => onChange({ open: e.target.checked })} /> Open the new page
-      </label>
-      <div className="button-setup-foot">
-        <button className="btn primary sm" disabled={!cfg.databaseId} onClick={onDone}>
-          Done
-        </button>
-      </div>
     </div>
   );
 }
@@ -113,6 +109,8 @@ export const ButtonBlock = createReactBlockSpec(
     type: "button",
     propSchema: {
       label: { default: "" },
+      steps: { default: "[]" },
+      // Older buttons: one "add a page" step.
       databaseId: { default: "" },
       templateId: { default: "" },
       title: { default: "" },
@@ -123,9 +121,18 @@ export const ButtonBlock = createReactBlockSpec(
   {
     render: ({ block, editor }) => (
       <ButtonView
-        cfg={block.props as ButtonProps}
+        label={block.props.label}
+        steps={stepsOf(block.props)}
+        pageId={editorPage(editor)}
         editable={editor.isEditable}
-        onChange={(p) => editor.updateBlock(block, { props: p })}
+        onChange={(label, steps) => editor.updateBlock(block, { props: { label, steps: JSON.stringify(steps), databaseId: "" } })}
+        insert={(kind, text) =>
+          editor.insertBlocks(
+            [{ type: kind, content: text, ...(kind === "heading" ? { props: { level: 3 } } : {}) } as never],
+            block.id,
+            "after",
+          )
+        }
       />
     ),
   },

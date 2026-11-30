@@ -1113,10 +1113,10 @@ td:hover .files-value.cell .files-add, .files-value.cell .files-add:focus-visibl
 /* Button columns and /button blocks */
 .button-value { display: flex; align-items: center; min-height: 32px; }
 .button-value.card { min-height: 0; }
-.cell-button { height: 24px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.cell-button:hover:not(:disabled) { background: var(--bg-hover); }
-.cell-button:active:not(:disabled) { background: var(--bg-active); }
-.cell-button:disabled { color: var(--text-3); cursor: default; }
+.row-button { height: 24px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.row-button:hover:not(:disabled) { background: var(--bg-hover); }
+.row-button:active:not(:disabled) { background: var(--bg-active); }
+.row-button:disabled { color: var(--text-3); cursor: default; }
 .button-settings { display: flex; flex-direction: column; gap: 6px; }
 .button-settings .auto-row { flex-wrap: wrap; }
 .button-block { display: flex; align-items: center; gap: 4px; margin: 4px 0; }
@@ -1125,7 +1125,7 @@ td:hover .files-value.cell .files-add, .files-value.cell .files-add:focus-visibl
 .page-button:active { background: var(--bg-active); }
 .button-gear { opacity: 0; }
 .button-block:hover .button-gear, .button-gear:focus-visible { opacity: 1; }
-.button-block.setup { display: block; max-width: 420px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); }
+.button-block.setup { display: block; max-width: 600px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); }
 .button-setup { display: flex; flex-direction: column; gap: 6px; }
 .button-setup .menu-hint { margin-top: 4px; }
 .button-setup-foot { display: flex; justify-content: flex-end; margin-top: 4px; }
@@ -1143,3 +1143,11 @@ td:hover .files-value.cell .files-add, .files-value.cell .files-add:focus-visibl
 .template-banner code { font-size: 12px; padding: 1px 4px; border-radius: 3px; background: var(--bg); }
 .template-banner a:not(.btn) { color: inherit; font-weight: 600; }
 .check-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; cursor: pointer; }
+
+/* Button / automation steps */
+.step-tools { margin-left: auto; display: inline-flex; gap: 2px; }
+.step-cond { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.button-setup .auto-row, .button-settings .auto-row { border-top: 1px solid var(--border); padding: 6px 0; }
+.button-setup .auto-add, .button-settings .auto-add { padding-left: 0; }
+.button-setup .auto-label, .button-settings .auto-label { width: 40px; }
+.popover.tall { max-height: calc(100vh - 16px); }

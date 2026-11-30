@@ -105,7 +105,7 @@ export function PropValue(props: Props) {
       return (
         <span className={`button-value ${variant}`}>
           <button
-            className="cell-button"
+            className="row-button"
             disabled={!props.onButton || !steps}
             title={steps ? undefined : "Set up what this button does in the column's menu"}
             onClick={(e) => {

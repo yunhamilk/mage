@@ -98,8 +98,9 @@ it instead* on the welcome screen and choose the .zip.
   standard deviation, counts, percentages, earliest/latest date
 - **Database templates**: *New ▾* → *New template*; new rows start with its properties and content
   (`{today}` in its name becomes the date); star one to use it for every new row
-- **Buttons**: a *Button* column runs steps on its row (start/stop a time tracking clock, set columns,
-  add a page from a template, notify); `/button` in any page adds a page to a database from a template
+- **Buttons**: a *Button* column, or `/button` in any page. *When clicked* runs the steps you add, in
+  order: set columns, start/stop the clock, add a page (from a template), edit pages that match
+  conditions, open a page or link, add a to-do/line below the button, notify you, or ask "Are you sure?"
 - **Formulas across relations**: `prop("Tasks").filter(current.prop("Done")).map(current.prop("Hours")).sum()`,
   plus `sum`, `average`, `median`, `variance`, `stdev`, `first`, `join`, `unique`…
 - **Trash** with restore, light/dark mode, page font, `⌘\` toggles the sidebar

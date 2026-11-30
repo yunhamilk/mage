@@ -105,3 +105,25 @@ describe("buttons: start/stop the clock", () => {
     expect(runActions(timerAuto("stop"), row({ t: 5 }), schema, () => "").props).toEqual({});
   });
 });
+
+describe("button steps", () => {
+  it("collects edits, links to open and lines to add, filling in {Name} and {today}", () => {
+    const a = auto({ type: "created" }, [
+      { type: "editRows", databaseId: "db2", filters: [], propId: "x", formula: "true" },
+      { type: "open", url: "example.com/{Name}" },
+      { type: "open", pageId: "@this" },
+      { type: "insert", kind: "checkListItem", text: "{Name} on {today}" },
+      { type: "confirm", message: "Sure?" },
+    ]);
+    const out = runActions(a, row({}), schema, () => "", new Date(2026, 10, 29, 9));
+    expect(out.edits).toHaveLength(1);
+    expect(out.opens).toEqual([{ pageId: undefined, url: "example.com/Essay" }, { pageId: "@this", url: undefined }]);
+    expect(out.inserts[0].kind).toBe("checkListItem");
+    expect(out.inserts[0].text).toMatch(/^Essay on Nov 29/);
+    expect(out.props).toEqual({});
+  });
+  it("a column named Today wins over {today}", () => {
+    const s2: DatabaseSchema = { properties: [{ id: "td", name: "Today", type: "text" }], views: [] };
+    expect(fillIn("{Today}", row({ td: "mine" }), s2)).toBe("mine");
+  });
+});
