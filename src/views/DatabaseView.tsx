@@ -6,6 +6,7 @@ import {
   Eye,
   Layers,
   Lock,
+  Zap,
   EyeOff,
   ListFilter,
   Plus,
@@ -21,11 +22,13 @@ import { updateView } from "../lib/schemaOps.ts";
 import { makeView, newId } from "../lib/templates.ts";
 import { navigate, pageHref } from "../lib/router.ts";
 import { today } from "../lib/dates.ts";
+import { effectiveType } from "../lib/formula.ts";
 import { MenuItem, Popover, usePopover } from "../components/Popover.tsx";
 import { PropIcon } from "../components/PropIcon.tsx";
 import { useDatabase, type DatabaseApi } from "../components/useDatabase.ts";
 import { displayTitle, useStore } from "../store.ts";
 import { PageIcon } from "../components/PageIcon.tsx";
+import { AutomationsDialog } from "../components/AutomationsDialog.tsx";
 import { TableView, prefillFromFilters } from "./TableView.tsx";
 import { BoardView } from "./BoardView.tsx";
 import { CalendarView } from "./CalendarView.tsx";
@@ -116,7 +119,7 @@ function ViewTabs({
   const tabPop = usePopover();
 
   const add = (type: ViewType) => {
-    const date = schema.properties.find((p) => p.type === "date");
+    const date = schema.properties.find((p) => effectiveType(p) === "date");
     const group = schema.properties.find((p) => p.type === "status" || p.type === "select");
     const v = makeView(type, VIEW_NAMES[type], {
       ...(type === "calendar" ? { dateProperty: date?.id, showGoogleEvents: true } : {}),
@@ -218,6 +221,7 @@ function Toolbar({
   setView: (p: Partial<View>) => void;
 }) {
   const { schema, addRow, locked, combined } = dbApi;
+  const [automations, setAutomations] = useState(false);
   const sourcesPop = usePopover();
   const filterPop = usePopover();
   const sortPop = usePopover();
@@ -269,6 +273,16 @@ function Toolbar({
           <Settings2 size={14} /> {view.type === "board" ? "Group" : "Calendar"}
         </button>
       )}
+      {!combined && (
+        <button
+          className={`tool-btn ${schema.automations?.some((a) => a.enabled) ? "on" : ""}`}
+          onClick={() => setAutomations(true)}
+        >
+          <Zap size={14} /> Automations
+          {schema.automations?.length ? ` · ${schema.automations.filter((a) => a.enabled).length}` : ""}
+        </button>
+      )}
+      {automations && <AutomationsDialog dbApi={dbApi} onClose={() => setAutomations(false)} />}
       <span className="spacer" />
       <button
         className="btn primary sm"
@@ -389,7 +403,7 @@ function Toolbar({
             <>
               <div className="menu-hint">Show pages by</div>
               {schema.properties
-                .filter((p) => p.type === "date")
+                .filter((p) => effectiveType(p) === "date")
                 .map((p) => (
                   <MenuItem
                     key={p.id}
@@ -417,6 +431,8 @@ function Toolbar({
   );
 }
 
+const effectiveTypeOf = (p: Property | undefined) => (p ? effectiveType(p) : "text");
+
 const OPS_BY_TYPE: Record<Property["type"] | "title", FilterOp[]> = {
   title: ["contains", "is", "is_not", "is_empty", "is_not_empty"],
   text: ["contains", "is", "is_not", "is_empty", "is_not_empty"],
@@ -427,6 +443,7 @@ const OPS_BY_TYPE: Record<Property["type"] | "title", FilterOp[]> = {
   multi_select: ["contains", "is_not", "is_empty", "is_not_empty"],
   date: ["is", "before", "after", "is_empty", "is_not_empty"],
   checkbox: ["checked", "unchecked"],
+  formula: ["contains", "is", "is_not", "is_empty", "is_not_empty"],
 };
 
 const OP_LABELS: Record<FilterOp, string> = {
@@ -459,7 +476,7 @@ function FilterEditor({
 }) {
   const { schema } = dbApi;
   const typeOf = (id: string) =>
-    id === TITLE ? "title" : (schema.properties.find((p) => p.id === id)?.type ?? "text");
+    id === TITLE ? "title" : effectiveTypeOf(schema.properties.find((p) => p.id === id));
   const change = (i: number, patch: Partial<Filter>) =>
     setView({ filters: view.filters.map((f, j) => (j === i ? { ...f, ...patch } : f)) });
 

@@ -10,4 +10,7 @@ contextBridge.exposeInMainWorld("notebookDesktop", {
   writeBytes: (name, bytes) => ipcRenderer.invoke("nb:writeBytes", name, bytes),
   list: (dir) => ipcRenderer.invoke("nb:list", dir),
   fetchText: (url) => ipcRenderer.invoke("nb:fetchText", url),
+  show: () => ipcRenderer.invoke("nb:show"),
+  getOpenAtLogin: () => ipcRenderer.invoke("nb:getOpenAtLogin"),
+  setOpenAtLogin: (on) => ipcRenderer.invoke("nb:setOpenAtLogin", on),
 });

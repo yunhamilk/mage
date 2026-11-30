@@ -125,6 +125,7 @@ export class Notebook {
         updatedAt: stampToIso(latest),
         trashedAt: (val("trashedAt") as string | null) ?? null,
         locked: val("locked") === true,
+        fullWidth: (val("fullWidth") as boolean | null | undefined) ?? null,
       };
     }
     this.metaCache.set(id, meta);
@@ -231,7 +232,7 @@ export class Notebook {
     const r = this.live(id);
     if (!r) return null;
     const t = this.clock.tick();
-    for (const f of ["parentId", "title", "icon", "schema", "position", "locked"] as const) {
+    for (const f of ["parentId", "title", "icon", "schema", "position", "locked", "fullWidth"] as const) {
       if (f in patch && !same(r.get(f)?.v, patch[f])) this.set(id, f, patch[f] ?? null, t);
     }
     if (patch.props) {

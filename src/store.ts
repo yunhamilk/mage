@@ -6,6 +6,11 @@ import type { NewPage, PageMeta, PagePatch } from "./lib/types.ts";
 import { notebook } from "./engine/workspace.ts";
 import { isDone } from "./lib/query.ts";
 import { nextOccurrence, withoutRepeat } from "./lib/recurrence.ts";
+import { runActions, triggeredBy } from "./lib/automations.ts";
+import { applyFormulas } from "./lib/formula.ts";
+import { nextColor } from "./lib/schemaOps.ts";
+import { notify } from "./lib/notify.ts";
+import type { Automation } from "./lib/types.ts";
 
 interface State {
   pages: Record<string, PageMeta>;
@@ -47,6 +52,7 @@ export const useStore = create<State>((set) => ({
   create(input) {
     const page = notebook().createPage(input);
     set((s) => ({ pages: { ...s.pages, [page.id]: page } }));
+    runChangeAutomations(null, page);
     return page;
   },
 
@@ -66,6 +72,7 @@ export const useStore = create<State>((set) => ({
         set((s) => ({ pages: { ...s.pages, [id]: finished, [made.id]: made } }));
       }
     }
+    if (before && (patch.props || "title" in patch)) runChangeAutomations(before, page);
   },
 
   async trash(id) {
@@ -83,6 +90,59 @@ export const useStore = create<State>((set) => ({
     set(refresh());
   },
 }));
+
+// ---- Automations ----
+
+// An automation can change a value that sets off another automation; stop after a few rounds
+// so two rules can never keep setting each other off forever.
+let automationDepth = 0;
+
+/** Finds a choice by name in a database column, making it if it doesn't exist yet. */
+function optionFor(dbId: string, propId: string, name: string): string {
+  const nb = notebook();
+  const schema = nb.getPage(dbId)?.schema;
+  const prop = schema?.properties.find((p) => p.id === propId);
+  if (!schema || !prop) return name;
+  const found = prop.options?.find((o) => o.name.trim().toLowerCase() === name.trim().toLowerCase());
+  if (found) return found.id;
+  const option = {
+    id: crypto.randomUUID(),
+    name,
+    color: nextColor(prop.options ?? []),
+    ...(prop.type === "status" ? { group: "todo" as const } : {}),
+  };
+  nb.updatePage(dbId, {
+    schema: {
+      ...schema,
+      properties: schema.properties.map((p) => (p.id === propId ? { ...p, options: [...(p.options ?? []), option] } : p)),
+    },
+  });
+  return option.id;
+}
+
+/** Does what an automation says for one row (set values, notify). Used by the scheduler too. */
+export function runAutomation(a: Automation, rowId: string) {
+  if (automationDepth > 3) return;
+  const nb = notebook();
+  const raw = nb.getPage(rowId);
+  const db = raw?.parentId ? nb.getPage(raw.parentId) : null;
+  if (!raw || !db?.schema) return;
+  const { rows, schema } = applyFormulas([raw], db.schema);
+  const { props, messages } = runActions(a, rows[0], schema, (propId, name) => optionFor(db.id, propId, name));
+  automationDepth++;
+  try {
+    if (Object.keys(props).length) useStore.getState().update(rowId, { props: { ...raw.props, ...props } });
+  } finally {
+    automationDepth--;
+  }
+  for (const m of messages) notify({ title: m, body: db.title ? `From ${db.title}` : undefined, pageId: rowId });
+}
+
+function runChangeAutomations(before: PageMeta | null, after: PageMeta) {
+  if (!after.parentId || automationDepth > 3) return;
+  const automations = notebook().getPage(after.parentId)?.schema?.automations ?? [];
+  for (const a of automations) if (triggeredBy(a, before, after)) runAutomation(a, after.id);
+}
 
 // ---- Handy lookups ----
 

@@ -1,4 +1,4 @@
-// Shared shapes used by both the browser app and the server.
+// Shared shapes used across the app.
 
 export type PropertyType =
   | "text"
@@ -8,7 +8,8 @@ export type PropertyType =
   | "status"
   | "date"
   | "checkbox"
-  | "url";
+  | "url"
+  | "formula";
 
 /** One of the built-in color names, or your own color as "#rrggbb". */
 export type OptionColor =
@@ -38,6 +39,9 @@ export interface Property {
   name: string;
   type: PropertyType;
   options?: SelectOption[]; // select / multi_select / status
+  formula?: string; // formula columns: the expression, e.g. dateAdd(prop("Due"), -3, "days")
+  /** Formula columns: what kind of value the formula gives (worked out when it runs). */
+  resultType?: "text" | "number" | "date" | "checkbox";
 }
 
 export type FilterOp =
@@ -63,7 +67,7 @@ export interface Sort {
   direction: "asc" | "desc";
 }
 
-export type ViewType = "table" | "board" | "calendar";
+export type ViewType = "table" | "board" | "calendar" | "gallery";
 
 export interface View {
   id: string;
@@ -75,7 +79,31 @@ export interface View {
   groupBy?: string; // board: a select/status property id
   dateProperty?: string; // calendar: a date property id
   showGoogleEvents?: boolean; // calendar: overlay Google Calendar events
+  // gallery
+  cardPreview?: "content" | "none"; // show the page's first image (or text) on the card
+  cardSize?: "small" | "medium" | "large";
+  hideNew?: boolean; // hide the "+ New" buttons
+  hideIcons?: boolean;
+  detailsOnHover?: boolean; // show properties only when the pointer is over the card
 }
+
+/** "When … then …" rules that run by themselves. */
+export interface Automation {
+  id: string;
+  name: string;
+  enabled: boolean;
+  createdAt: string; // date triggers never fire for times before this
+  trigger:
+    | { type: "created" }
+    | { type: "changed"; propId: string; to?: string } // to: an option id, "checked" or "unchecked"
+    | { type: "date"; propId: string; offsetMinutes: number }; // negative = before the date
+  actions: AutomationAction[];
+}
+
+export type AutomationAction =
+  | { type: "set"; propId: string; value: PropertyValue }
+  | { type: "setFormula"; propId: string; formula: string }
+  | { type: "notify"; message: string };
 
 export interface DatabaseSchema {
   properties: Property[];
@@ -84,6 +112,7 @@ export interface DatabaseSchema {
   sources?: string[];
   /** In a combined view, where "New" puts new rows. */
   defaultSource?: string;
+  automations?: Automation[];
 }
 
 /** A date property value: "2026-12-01" or "2026-12-01T14:30". */
@@ -108,10 +137,12 @@ export interface PageMeta {
   trashedAt: string | null;
   /** Locked pages can't be edited until unlocked (databases: columns and views stay as they are). */
   locked?: boolean;
+  /** Use the whole window width. Unset = follow Settings → Full width by default. */
+  fullWidth?: boolean | null;
 }
 
 export type PagePatch = Partial<
-  Pick<PageMeta, "parentId" | "title" | "icon" | "schema" | "props" | "position" | "locked">
+  Pick<PageMeta, "parentId" | "title" | "icon" | "schema" | "props" | "position" | "locked" | "fullWidth">
 >;
 
 export interface NewPage {

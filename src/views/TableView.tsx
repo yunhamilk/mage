@@ -3,6 +3,7 @@ import { ArrowUpRight, Plus, Trash2 } from "lucide-react";
 import type { PageMeta, Property, View } from "../lib/types.ts";
 import { isDone } from "../lib/query.ts";
 import { repeatKey } from "../lib/recurrence.ts";
+import { remindKey } from "../lib/automations.ts";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
 import { pageHref } from "../lib/router.ts";
 import { useStore } from "../store.ts";
@@ -108,6 +109,8 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                       ? {
                           repeat: r.props[repeatKey(p.id)],
                           onRepeat: (v: string | null) => setValue(r.id, repeatKey(p.id), v),
+                          remind: r.props[remindKey(p.id)],
+                          onRemind: (m: number | null) => setValue(r.id, remindKey(p.id), m),
                         }
                       : {})}
                   />

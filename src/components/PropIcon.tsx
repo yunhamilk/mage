@@ -4,6 +4,7 @@ import {
   CircleChevronDown,
   Hash,
   Link,
+  Sigma,
   Loader,
   SquareCheck,
   Tags,
@@ -32,5 +33,7 @@ export function PropIcon({ type, size = 14 }: { type: PropertyType | "title"; si
       return <SquareCheck {...p} />;
     case "url":
       return <Link {...p} />;
+    case "formula":
+      return <Sigma {...p} />;
   }
 }

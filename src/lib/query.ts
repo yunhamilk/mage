@@ -9,6 +9,7 @@ import type {
   Sort,
 } from "./types.ts";
 import { addDays, dayOf, today } from "./dates.ts";
+import { effectiveType } from "./formula.ts";
 
 export const TITLE = "title";
 
@@ -60,7 +61,7 @@ export function matchesFilter(row: PageMeta, f: Filter, schema: DatabaseSchema):
     case "is":
       if (val === "") return true;
       if (Array.isArray(v)) return v.includes(val);
-      if (prop?.type === "date") return typeof v === "string" && dayOf(v) === resolveDay(val);
+      if (prop && effectiveType(prop) === "date") return typeof v === "string" && dayOf(v) === resolveDay(val);
       return String(v ?? "").toLowerCase() === val.toLowerCase();
     case "is_not":
       if (val === "") return true;

@@ -33,6 +33,7 @@ export const TYPE_LABELS: Record<PropertyType, string> = {
   date: "Date",
   checkbox: "Checkbox",
   url: "URL",
+  formula: "Formula",
 };
 
 export const hasOptions = (t: PropertyType) =>
@@ -53,6 +54,7 @@ export function newProperty(schema: DatabaseSchema, type: PropertyType = "text")
     name,
     type,
     ...(hasOptions(type) ? { options: type === "status" ? defaultStatusOptions() : [] } : {}),
+    ...(type === "formula" ? { formula: "" } : {}),
   };
 }
 
@@ -104,6 +106,12 @@ export function changeType(
 ): { prop: Property; values: Map<string, PropertyValue> } {
   const values = new Map<string, PropertyValue>();
   const next: Property = { id: prop.id, name: prop.name, type };
+  // Formulas calculate their own values; switching to one clears what was typed in.
+  if (type === "formula") {
+    next.formula = "";
+    for (const r of rows) values.set(r.id, null);
+    return { prop: next, values };
+  }
   const texts = (v: PropertyValue): string[] => {
     const t = displayText(prop, v);
     if (!t) return [];

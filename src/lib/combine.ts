@@ -4,6 +4,7 @@
 // Editing a cell writes the change back to the row's own database.
 import type { DatabaseSchema, PageMeta, Property, PropertyValue, SelectOption } from "./types.ts";
 import { COLORS, hasOptions } from "./schemaOps.ts";
+import { applyFormulas, effectiveType } from "./formula.ts";
 
 export const SOURCE = "m:source";
 
@@ -15,7 +16,8 @@ export interface Combined {
   sources: PageMeta[];
 }
 
-const keyOf = (p: Property) => `m:${p.type}:${p.name.trim().toLowerCase()}`;
+// Columns match by name and kind of value (a formula that gives a date matches a date column).
+const keyOf = (p: Property) => `m:${effectiveType(p)}:${p.name.trim().toLowerCase()}`;
 const optionKey = (col: string, name: string) => `${col}|${name.trim().toLowerCase()}`;
 
 export function isCombined(db: PageMeta | undefined): boolean {
@@ -30,11 +32,19 @@ export function combine(pages: Record<string, PageMeta>, db: PageMeta): Combined
 
   const merged = new Map<string, Property>();
   const columns = new Map<string, Map<string, Property>>();
+  // Work out each source's formulas first, so merged columns hold real values.
+  const computed = new Map(
+    sources.map((src) => {
+      const own = Object.values(pages).filter((r) => r.parentId === src.id && !r.trashedAt);
+      return [src.id, applyFormulas(own, src.schema!)] as const;
+    }),
+  );
   for (const src of sources) {
-    for (const p of src.schema!.properties) {
+    for (const p of computed.get(src.id)!.schema.properties) {
       const key = keyOf(p);
+      const type = effectiveType(p);
       if (!merged.has(key)) {
-        merged.set(key, { id: key, name: p.name, type: p.type, ...(hasOptions(p.type) ? { options: [] } : {}) });
+        merged.set(key, { id: key, name: p.name, type, ...(hasOptions(type) ? { options: [] } : {}) });
         columns.set(key, new Map());
       }
       columns.get(key)!.set(src.id, p);
@@ -55,8 +65,7 @@ export function combine(pages: Record<string, PageMeta>, db: PageMeta): Combined
 
   const rows: PageMeta[] = [];
   for (const src of sources) {
-    for (const row of Object.values(pages)) {
-      if (row.parentId !== src.id || row.trashedAt) continue;
+    for (const row of computed.get(src.id)!.rows) {
       const props: Record<string, PropertyValue> = { [SOURCE]: src.id };
       for (const [key, bySource] of columns) {
         const p = bySource.get(src.id);

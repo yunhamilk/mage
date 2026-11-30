@@ -14,6 +14,7 @@ import { linksSupported } from "../lib/calendar/links.ts";
 import { refreshCalendars, useCalendarStatus } from "../components/useCalendar.ts";
 import { setThemePref, useThemePref, type ThemePref } from "../components/theme.ts";
 import { useStore } from "../store.ts";
+import { askNotificationPermission, notificationPermission, notify } from "../lib/notify.ts";
 import { CalendarLinks } from "./CalendarLinks.tsx";
 import { Plus, X } from "lucide-react";
 import { ACCENTS, PRESETS, applyAccent } from "../lib/palette.ts";
@@ -38,10 +39,98 @@ export function Settings() {
         </div>
       </section>
 
+      <ReminderSettings />
+
       <ColorSettings />
 
       <CalendarSettings />
     </div>
+  );
+}
+
+// ---------- Reminders & notifications ----------
+
+function ReminderSettings() {
+  const nb = notebook();
+  const bridge = desktopBridge();
+  const [perm, setPerm] = useState(notificationPermission());
+  const [time, setTime] = useState(nb.getSetting<string>("reminders.time") ?? "09:00");
+  const [atLogin, setAtLogin] = useState<boolean | null>(null);
+  useEffect(() => {
+    bridge?.getOpenAtLogin?.().then(setAtLogin);
+  }, [bridge]);
+
+  return (
+    <section className="settings-section">
+      <h2>Reminders &amp; notifications</h2>
+      <p>
+        Set a reminder on any date (open the date, then <em>Remind me</em>), or make an automation that notifies you,
+        for example 2 days before a formula date.
+      </p>
+      <div className="setting-row">
+        <span>
+          {perm === "granted"
+            ? "Notifications are on."
+            : perm === "denied"
+              ? "Notifications are blocked. Turn them on for Notebook in your system or browser settings."
+              : perm === "unsupported"
+                ? "This browser can't show notifications; reminders appear inside the app."
+                : "Allow notifications so reminders reach you even when you're in another app."}
+        </span>
+        {perm === "default" && (
+          <button className="btn primary sm" onClick={async () => setPerm(await askNotificationPermission())}>
+            Allow notifications
+          </button>
+        )}
+        <button
+          className="btn sm"
+          onClick={() => notify({ title: "Test reminder", body: "This is what a reminder looks like." })}
+        >
+          Send a test
+        </button>
+      </div>
+      <label className="setting-row">
+        <span>Dates without a time remind you at</span>
+        <input
+          type="time"
+          className="input sm"
+          value={time}
+          onChange={(e) => {
+            setTime(e.target.value);
+            if (e.target.value) nb.setSetting("reminders.time", e.target.value);
+          }}
+        />
+      </label>
+      {bridge ? (
+        <>
+          {atLogin !== null && (
+            <label className="setting-row">
+              <span>Open Notebook when you log in, so reminders arrive after a restart</span>
+              <span className="switch">
+                <input
+                  type="checkbox"
+                  checked={atLogin}
+                  onChange={async (e) => {
+                    await bridge.setOpenAtLogin?.(e.target.checked);
+                    setAtLogin(e.target.checked);
+                  }}
+                />
+                <span />
+              </span>
+            </label>
+          )}
+          <p className="muted small">
+            Closing the window keeps Notebook running in the background so reminders still arrive. Quit with ⌘Q to stop
+            them.
+          </p>
+        </>
+      ) : (
+        <p className="muted small">
+          On the website, reminders arrive while this tab is open. For reminders any time, use the desktop app, or{" "}
+          <em>Add to a calendar</em> next to a date (Google Calendar can also email you).
+        </p>
+      )}
+    </section>
   );
 }
 

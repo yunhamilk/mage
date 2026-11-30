@@ -6,6 +6,7 @@ import { TYPE_LABELS, changeType, hasOptions, nextColor, removeProperty, updateP
 import { newId } from "../lib/templates.ts";
 import { useStore } from "../store.ts";
 import { Popover, usePopover } from "./Popover.tsx";
+import { FUNCTIONS, FormulaError, run, toText } from "../lib/formula.ts";
 import { ColorPicker, ColorSwatch, myColors } from "./ColorPicker.tsx";
 import { PropIcon } from "./PropIcon.tsx";
 import type { DatabaseApi } from "./useDatabase.ts";
@@ -73,6 +74,8 @@ export function PropertyMenu({
             </button>
           ))}
         </div>
+
+        {prop.type === "formula" && <FormulaEditor prop={prop} dbApi={dbApi} onChange={(formula) => update({ formula })} />}
 
         {hasOptions(prop.type) && (
           <>
@@ -187,6 +190,75 @@ function OptionRow({
       <button className="icon-btn" onClick={onDelete} aria-label="Delete option">
         <X size={13} />
       </button>
+    </div>
+  );
+}
+
+/** Type a formula; see its result for the first row (or what's wrong) as you type. */
+function FormulaEditor({
+  prop,
+  dbApi,
+  onChange,
+}: {
+  prop: Property;
+  dbApi: DatabaseApi;
+  onChange: (formula: string) => void;
+}) {
+  const [draft, setDraft] = useState(prop.formula ?? "");
+  const [help, setHelp] = useState(false);
+  const sample = dbApi.rows[0];
+  let preview: { ok: boolean; text: string } | null = null;
+  if (draft.trim()) {
+    try {
+      const v = sample ? run(draft, { row: sample, schema: { ...dbApi.schema, properties: dbApi.schema.properties.map((p) => (p.id === prop.id ? { ...p, formula: draft } : p)) } }) : null;
+      preview = { ok: true, text: sample ? `${sample.title || "Untitled"}: ${toText(v) || "(empty)"}` : "Add a row to see a result" };
+    } catch (e) {
+      preview = { ok: false, text: e instanceof FormulaError ? e.message : String(e) };
+    }
+  }
+  const columns = dbApi.schema.properties.filter((p) => p.id !== prop.id);
+  return (
+    <div className="formula-editor">
+      <div className="menu-hint">Formula</div>
+      <textarea
+        className="input formula-input"
+        rows={3}
+        spellCheck={false}
+        placeholder={'e.g. dateAdd(prop("Due"), -3, "days")'}
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          onChange(e.target.value);
+        }}
+      />
+      {preview && <div className={`formula-preview ${preview.ok ? "" : "error"}`}>{preview.text}</div>}
+      <div className="formula-chips">
+        {columns.slice(0, 12).map((p) => (
+          <button
+            key={p.id}
+            className="formula-chip"
+            onClick={() => {
+              const next = `${draft}prop("${p.name}")`;
+              setDraft(next);
+              onChange(next);
+            }}
+          >
+            {p.name}
+          </button>
+        ))}
+      </div>
+      <button className="link-btn" onClick={() => setHelp((h) => !h)}>
+        {help ? "Hide" : "Show"} functions
+      </button>
+      {help && (
+        <ul className="formula-help">
+          {FUNCTIONS.map(([sig, what]) => (
+            <li key={sig}>
+              <code>{sig}</code> {what}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

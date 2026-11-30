@@ -12,6 +12,10 @@ export interface DesktopBridge {
   list(dir: string): Promise<string[]>;
   /** Downloads a calendar link (desktop apps aren't blocked the way web pages are). */
   fetchText(url: string): Promise<string>;
+  /** Brings the window back (e.g. clicking a notification while it's hidden). */
+  show?(): Promise<void>;
+  getOpenAtLogin?(): Promise<boolean>;
+  setOpenAtLogin?(on: boolean): Promise<void>;
 }
 
 declare global {

@@ -4,6 +4,9 @@ import { ancestors, displayTitle, isRow, sidebarChildren, useStore } from "../st
 import { PageIcon } from "../components/PageIcon.tsx";
 import { isDone } from "../lib/query.ts";
 import { repeatKey } from "../lib/recurrence.ts";
+import { remindKey } from "../lib/automations.ts";
+import { effectiveType } from "../lib/formula.ts";
+import { AddToCalendar } from "../components/AddToCalendar.tsx";
 import { newProperty } from "../lib/schemaOps.ts";
 import { navigate, pageHref } from "../lib/router.ts";
 import { IconPicker } from "../components/IconPicker.tsx";
@@ -233,7 +236,9 @@ function TitleInput({
 function RowProperties({ rowId, dbId, readOnly }: { rowId: string; dbId: string; readOnly?: boolean }) {
   const dbApi = useDatabase(dbId);
   const { schema, setSchema, setValue, addOption } = dbApi;
-  const row = useStore((s) => s.pages[rowId]);
+  const raw = useStore((s) => s.pages[rowId]);
+  // The database's copy has formula results filled in.
+  const row = dbApi.rows.find((r) => r.id === rowId) ?? raw;
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   if (!row) return null;
   const menuProp = menu && schema.properties.find((p) => p.id === menu.id);
@@ -256,9 +261,18 @@ function RowProperties({ rowId, dbId, readOnly }: { rowId: string; dbId: string;
                 ? {
                     repeat: row.props[repeatKey(p.id)],
                     onRepeat: (v: string | null) => setValue(rowId, repeatKey(p.id), v),
+                    remind: row.props[remindKey(p.id)],
+                    onRemind: (m: number | null) => setValue(rowId, remindKey(p.id), m),
                   }
                 : {})}
             />
+            {effectiveType(p) === "date" && typeof row.props[p.id] === "string" && row.props[p.id] && (
+              <AddToCalendar
+                title={row.title}
+                value={row.props[p.id] as string}
+                remind={typeof row.props[remindKey(p.id)] === "number" ? (row.props[remindKey(p.id)] as number) : null}
+              />
+            )}
           </div>
         </div>
       ))}

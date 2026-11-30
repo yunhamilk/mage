@@ -100,6 +100,21 @@ ipcMain.handle("nb:fetchText", async (_e, url) => {
   return text;
 });
 
+let quitting = false;
+app.on("before-quit", () => {
+  quitting = true;
+});
+
+ipcMain.handle("nb:show", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getAllWindows()[0];
+  if (win) {
+    win.show();
+    win.focus();
+  }
+});
+ipcMain.handle("nb:getOpenAtLogin", () => app.getLoginItemSettings().openAtLogin);
+ipcMain.handle("nb:setOpenAtLogin", (_e, on) => app.setLoginItemSettings({ openAtLogin: Boolean(on), openAsHidden: true }));
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
@@ -114,6 +129,8 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      // Keep the reminder timer on time even while the window is hidden.
+      backgroundThrottling: false,
     },
   });
 
@@ -128,6 +145,15 @@ function createWindow() {
     if (/^https?:/i.test(url)) shell.openExternal(url);
   });
 
+  // On a Mac, closing the window hides it instead, so reminders keep working in the background.
+  // Quitting (⌘Q, or from the Dock) really closes it.
+  win.on("close", (e) => {
+    if (process.platform === "darwin" && !quitting) {
+      e.preventDefault();
+      win.hide();
+    }
+  });
+
   if (process.env.NOTEBOOK_DEV_URL) win.loadURL(process.env.NOTEBOOK_DEV_URL);
   else win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
 }
@@ -139,12 +165,15 @@ else {
     const win = BrowserWindow.getAllWindows()[0];
     if (win) {
       if (win.isMinimized()) win.restore();
+      win.show();
       win.focus();
     }
   });
   app.whenReady().then(createWindow);
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    const win = BrowserWindow.getAllWindows()[0];
+    if (win) win.show();
+    else createWindow();
   });
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();

@@ -12,6 +12,8 @@ import { GraphView } from "./views/GraphView.tsx";
 import { StartScreen } from "./views/StartScreen.tsx";
 import { BackupReminder } from "./components/BackupReminder.tsx";
 import { start, type StartState } from "./engine/workspace.ts";
+import { Toasts } from "./components/Toasts.tsx";
+import { startScheduler } from "./components/scheduler.ts";
 
 /** Opens the notebook first (or asks where to keep it), then shows the app. */
 export function App() {
@@ -45,6 +47,7 @@ function Workspace() {
 
   useEffect(() => {
     load();
+    startScheduler();
   }, [load]);
 
   useEffect(() => {
@@ -102,6 +105,7 @@ function Workspace() {
         )}
       </main>
       {searching && <SearchModal onClose={() => setSearching(false)} />}
+      <Toasts />
     </div>
   );
 }

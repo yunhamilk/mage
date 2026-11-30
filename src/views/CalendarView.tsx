@@ -6,6 +6,7 @@ import { isDone } from "../lib/query.ts";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
 import { addDays, dayOf, monthGrid, parseDay, timeOf, formatTime, today } from "../lib/dates.ts";
 import { useStore } from "../store.ts";
+import { effectiveType } from "../lib/formula.ts";
 import { navigate, pageHref } from "../lib/router.ts";
 import type { DatabaseApi } from "../components/useDatabase.ts";
 import { eventDays, eventTime, useCalendarEvents } from "../components/useCalendar.ts";
@@ -20,7 +21,7 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
   const [dragOver, setDragOver] = useState<string | null>(null);
   const dateProp =
     schema.properties.find((p) => p.id === view.dateProperty) ??
-    schema.properties.find((p) => p.type === "date") ??
+    schema.properties.find((p) => effectiveType(p) === "date") ??
     null;
 
   // A matching "<name> end" date (made by the Notion import) turns items into multi-day spans.

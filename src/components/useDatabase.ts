@@ -8,6 +8,7 @@ import { nextColor } from "../lib/schemaOps.ts";
 import { newId } from "../lib/templates.ts";
 import { SOURCE, combine, isCombined, toSource } from "../lib/combine.ts";
 import { myColors } from "./ColorPicker.tsx";
+import { applyFormulas } from "../lib/formula.ts";
 
 const get = () => useStore.getState();
 const schemaOf = (id: string): DatabaseSchema => get().pages[id]?.schema ?? { properties: [], views: [] };
@@ -47,8 +48,9 @@ export function useDatabase(dbId: string) {
   const db = pages[dbId];
   const combined = isCombined(db);
   const view = useMemo(() => {
-    if (combined) return combine(pages, db);
-    return { schema: db?.schema ?? { properties: [], views: [] }, rows: rowsOf(pages, dbId), columns: null, sources: [] as PageMeta[] };
+    if (combined) return { ...combine(pages, db), errors: new Map<string, string>() };
+    const { rows, schema, errors } = applyFormulas(rowsOf(pages, dbId), db?.schema ?? { properties: [], views: [] });
+    return { schema, rows, columns: null, sources: [] as PageMeta[], errors };
   }, [pages, db, dbId, combined]);
 
   const actions = useMemo(() => {
@@ -61,7 +63,8 @@ export function useDatabase(dbId: string) {
           const row = get().pages[rowId];
           if (!row) return;
           if (propId === "title") get().update(rowId, { title: String(value ?? "") });
-          else get().update(rowId, { props: { ...row.props, [propId]: value } });
+          else if (schemaOf(dbId).properties.find((p) => p.id === propId)?.type !== "formula")
+            get().update(rowId, { props: { ...row.props, [propId]: value } });
         },
         addOption: (propId: string, name: string) => addOptionTo(dbId, propId, name),
         addRow: (props: Record<string, PropertyValue> = {}, title = "") => createRow(dbId, props, title),
@@ -76,7 +79,7 @@ export function useDatabase(dbId: string) {
       for (const [key, v] of Object.entries(props)) {
         const target = c.columns.get(key)?.get(srcId);
         const merged = c.schema.properties.find((p) => p.id === key);
-        if (!target || !merged) continue;
+        if (!target || !merged || target.type === "formula") continue;
         out[target.id] = toSource(merged, v, (name) => addOptionTo(srcId, target.id, name).id);
       }
       return out;
@@ -116,6 +119,8 @@ export function useDatabase(dbId: string) {
     db,
     schema: view.schema,
     rows: view.rows,
+    /** Formula columns with a mistake: column id → what's wrong. */
+    formulaErrors: view.errors,
     combined,
     sources: view.sources,
     /** Locked databases keep their columns and views as they are (rows can still be edited). */

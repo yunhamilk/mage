@@ -1,6 +1,7 @@
 // Shows and edits one property value (a table cell, a card line, or a row-page field).
 import { useEffect, useRef, useState } from "react";
-import { Check, ExternalLink, Repeat, X } from "lucide-react";
+import { Bell, Check, ExternalLink, Repeat, X } from "lucide-react";
+import { REMIND_OPTIONS } from "../lib/automations.ts";
 import { REPEAT_LABELS, type Repeat as RepeatKind } from "../lib/recurrence.ts";
 import { chipStyle } from "../lib/palette.ts";
 import type { Property, PropertyValue, SelectOption } from "../lib/types.ts";
@@ -20,6 +21,9 @@ interface Props {
   /** Date columns in a database row: how the date repeats, and how to change it. */
   repeat?: PropertyValue;
   onRepeat?: (v: string | null) => void;
+  /** Date columns: minutes before the date to remind you (null = no reminder). */
+  remind?: PropertyValue;
+  onRemind?: (minutes: number | null) => void;
 }
 
 export function Chip({ option, onRemove }: { option: SelectOption; onRemove?: () => void }) {
@@ -68,7 +72,22 @@ export function PropValue(props: Props) {
       return <OptionsValue {...props} />;
     case "date":
       return <DateValue {...props} />;
+    case "formula":
+      return <FormulaValue {...props} />;
   }
+}
+
+/** Formula results can't be typed into; they're shown like the kind of value they are. */
+function FormulaValue({ prop, value, variant }: Props) {
+  if (value === null || value === undefined || value === "") {
+    return variant === "panel" ? <span className="formula-value placeholder">Empty</span> : null;
+  }
+  let text: string;
+  if (prop.resultType === "date" && typeof value === "string") text = variant === "card" ? relativeDay(value) : formatDate(value);
+  else if (typeof value === "boolean") text = value ? "✓" : "✗";
+  else if (typeof value === "number") text = value.toLocaleString(undefined, { maximumFractionDigits: 6 });
+  else text = String(value);
+  return <span className={`formula-value ${variant} ${typeof value === "number" ? "num" : ""}`}>{text}</span>;
 }
 
 function CardText({ prop, value }: Props) {
@@ -255,7 +274,7 @@ function OptionPicker(p: {
   );
 }
 
-function DateValue({ value, onChange, variant, warnOverdue, repeat, onRepeat }: Props) {
+function DateValue({ value, onChange, variant, warnOverdue, repeat, onRepeat, remind, onRemind }: Props) {
   const pop = usePopover();
   const v = typeof value === "string" && value ? value : null;
   const overdue = warnOverdue && v && dayOf(v) < today();
@@ -267,6 +286,11 @@ function DateValue({ value, onChange, variant, warnOverdue, repeat, onRepeat }: 
       {repeating && (
         <span className="repeat-mark" title={REPEAT_LABELS[repeat as RepeatKind]}>
           <Repeat size={11} />
+        </span>
+      )}
+      {typeof remind === "number" && (
+        <span className="repeat-mark" title={REMIND_OPTIONS.find(([m]) => m === remind)?.[1] ?? "Reminder"}>
+          <Bell size={11} />
         </span>
       )}
     </>
@@ -293,6 +317,8 @@ function DateValue({ value, onChange, variant, warnOverdue, repeat, onRepeat }: 
           onClose={pop.close}
           repeat={repeating ? (repeat as string) : null}
           onRepeat={onRepeat}
+          remind={typeof remind === "number" ? remind : null}
+          onRemind={onRemind}
         />
       )}
     </>
@@ -306,6 +332,8 @@ export function DatePicker({
   onClose,
   repeat,
   onRepeat,
+  remind,
+  onRemind,
 }: {
   anchor: HTMLElement;
   value: string | null;
@@ -313,6 +341,8 @@ export function DatePicker({
   onClose: () => void;
   repeat?: string | null;
   onRepeat?: (v: string | null) => void;
+  remind?: number | null;
+  onRemind?: (minutes: number | null) => void;
 }) {
   const day = value ? dayOf(value) : "";
   const time = value ? timeOf(value) : null;
@@ -358,6 +388,26 @@ export function DatePicker({
               {(Object.keys(REPEAT_LABELS) as RepeatKind[]).map((k) => (
                 <option key={k} value={k}>
                   {REPEAT_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {onRemind && (
+          <label className="repeat-row">
+            <Bell size={14} />
+            <select
+              className="select sm"
+              value={remind ?? ""}
+              onChange={(e) => {
+                if (e.target.value !== "" && !day) set(today(), time);
+                onRemind(e.target.value === "" ? null : Number(e.target.value));
+              }}
+            >
+              <option value="">No reminder</option>
+              {REMIND_OPTIONS.map(([m, label]) => (
+                <option key={m} value={m}>
+                  Remind me {label.toLowerCase()}
                 </option>
               ))}
             </select>

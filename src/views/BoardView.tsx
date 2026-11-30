@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import type { PageMeta, View } from "../lib/types.ts";
 import { groupRows, isDone } from "../lib/query.ts";
 import { repeatKey } from "../lib/recurrence.ts";
+import { remindKey } from "../lib/automations.ts";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
 import { navigate, pageHref } from "../lib/router.ts";
 import { Chip, PropValue } from "../components/PropValue.tsx";
@@ -99,6 +100,7 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
                         variant="card"
                         warnOverdue={!isDone(r, schema)}
                         repeat={p.type === "date" ? r.props[repeatKey(p.id)] : undefined}
+                        remind={p.type === "date" ? r.props[remindKey(p.id)] : undefined}
                       />
                     </div>
                   );
