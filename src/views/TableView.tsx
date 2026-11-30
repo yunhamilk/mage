@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ArrowUpRight, ChevronRight, Plus, Trash2 } from "lucide-react";
 import type { PageMeta, Property, View } from "../lib/types.ts";
-import { isDone } from "../lib/query.ts";
+import { isDone, ruleColor } from "../lib/query.ts";
+import { tint } from "../lib/palette.ts";
 import { repeatKey } from "../lib/recurrence.ts";
 import { remindKey } from "../lib/automations.ts";
 import { timerProps } from "../components/RelationValue.tsx";
@@ -126,7 +127,7 @@ export function TableView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
         </thead>
         <tbody>
           {display.map(({ row: r, depth, kids }, i) => (
-            <tr key={r.id}>
+            <tr key={r.id} style={ruleColor(r, view.colorRules, schema) ? { background: tint(ruleColor(r, view.colorRules, schema)!) } : undefined}>
               {view.rowNumbers && <td className="col-num">{i + 1}</td>}
               {titleHidden ? (
                 <td className="col-open">

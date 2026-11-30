@@ -4,7 +4,8 @@
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import type { PageMeta, Property, View } from "../lib/types.ts";
-import { groupRows, isDone } from "../lib/query.ts";
+import { groupRows, isDone, ruleColor } from "../lib/query.ts";
+import { tint } from "../lib/palette.ts";
 import { navigate, pageHref } from "../lib/router.ts";
 import { notebook } from "../engine/workspace.ts";
 import { api } from "../lib/api.ts";
@@ -52,7 +53,11 @@ function Card({ row, view, dbApi, props }: { row: PageMeta; view: View; dbApi: D
     return !(v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)) || p.type === "checkbox";
   });
   return (
-    <div className={`gcard ${view.detailsOnHover ? "hover-details" : ""}`} onClick={() => navigate(pageHref(row.id))}>
+    <div
+      className={`gcard ${view.detailsOnHover ? "hover-details" : ""}`}
+      style={ruleColor(row, view.colorRules, schema) ? { background: tint(ruleColor(row, view.colorRules, schema)!) } : undefined}
+      onClick={() => navigate(pageHref(row.id))}
+    >
       {view.cardPreview !== "none" && <Preview row={row} />}
       <div className="gcard-body">
         {showTitle && (

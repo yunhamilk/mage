@@ -4,8 +4,11 @@ import { REPEAT_LABELS, nextDate, repeatKey, type Repeat as RepeatKind } from ".
 import type { PageMeta, View } from "../lib/types.ts";
 import { isDone } from "../lib/query.ts";
 import { newProperty, updateView } from "../lib/schemaOps.ts";
-import { addDays, dayOf, monthGrid, parseDay, timeOf, formatTime, today } from "../lib/dates.ts";
+import { addDays, dayOf, monthGrid, parseDay, timeOf, formatTime, today, weekOf } from "../lib/dates.ts";
 import { useStore } from "../store.ts";
+import { WeekGrid } from "./WeekGrid.tsx";
+import { ruleColor } from "../lib/query.ts";
+import { tint } from "../lib/palette.ts";
 import { effectiveType } from "../lib/formula.ts";
 import { overlaps, slotFor, type Slot } from "../lib/conflicts.ts";
 import { navigate, pageHref } from "../lib/router.ts";
@@ -13,23 +16,34 @@ import type { DatabaseApi } from "../components/useDatabase.ts";
 import { eventDays, eventTime, useCalendarEvents } from "../components/useCalendar.ts";
 import { prefillFromFilters } from "./TableView.tsx";
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta[]; dbApi: DatabaseApi }) {
   const { schema, setSchema, setValue, addRow } = dbApi;
   const now = new Date();
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() });
+  const mode = view.calendarMode ?? "month";
+  const weekStart = view.weekStart ?? 0;
+  const [anchor, setAnchor] = useState(today()); // any day in the week being shown
   const [dragOver, setDragOver] = useState<string | null>(null);
   const dateProp =
     schema.properties.find((p) => p.id === view.dateProperty) ??
     schema.properties.find((p) => effectiveType(p) === "date") ??
     null;
 
-  // A matching "<name> end" date (made by the Notion import) turns items into multi-day spans.
+  // The end date: chosen in the view, or a matching "<name> end" (made by the Notion import).
   const endProp = dateProp
-    ? schema.properties.find((p) => p.type === "date" && p.name === `${dateProp.name} end`)
+    ? schema.properties.find((p) => p.id === view.endProperty && p.id !== dateProp.id) ??
+      schema.properties.find((p) => p.type === "date" && p.name === `${dateProp.name} end`)
     : undefined;
-  const days = useMemo(() => monthGrid(ym.y, ym.m), [ym]);
+  const allDays = useMemo(
+    () => (mode === "week" ? weekOf(anchor, weekStart) : monthGrid(ym.y, ym.m, weekStart)),
+    [ym, mode, anchor, weekStart],
+  );
+  // Hiding weekends drops Saturday and Sunday columns.
+  const days = useMemo(
+    () => (view.hideWeekends ? allDays.filter((d) => ![0, 6].includes(parseDay(d).getDay())) : allDays),
+    [allDays, view.hideWeekends],
+  );
   const { events, error } = useCalendarEvents(days[0], days[days.length - 1], view.showGoogleEvents !== false);
 
   const byDay = useMemo(() => {
@@ -97,13 +111,39 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
     );
   }
 
-  const title = new Date(ym.y, ym.m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const title =
+    mode === "week"
+      ? `${parseDay(allDays[0]).toLocaleDateString(undefined, { month: "short", day: "numeric" })} – ${parseDay(allDays[6]).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`
+      : new Date(ym.y, ym.m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
   const shift = (n: number) =>
-    setYm(({ y, m }) => {
-      const d = new Date(y, m + n, 1);
-      return { y: d.getFullYear(), m: d.getMonth() };
-    });
+    mode === "week"
+      ? setAnchor((a) => addDays(a, 7 * n))
+      : setYm(({ y, m }) => {
+          const d = new Date(y, m + n, 1);
+          return { y: d.getFullYear(), m: d.getMonth() };
+        });
   const t = today();
+  const weekdays = days.slice(0, view.hideWeekends ? 5 : 7).map((d) => parseDay(d).toLocaleDateString(undefined, { weekday: "short" }));
+  const moveTo = (row: PageMeta, day: string, time: string | null) => {
+    const old = row.props[dateProp.id];
+    const cur = useStore.getState().pages[row.id];
+    if (!cur) return;
+    const props = { ...cur.props, [dateProp.id]: time ? `${day}T${time}` : day };
+    // Keep the same length when there's an end date.
+    if (endProp?.type === "date" && typeof old === "string" && typeof cur.props[endProp.id] === "string" && cur.props[endProp.id]) {
+      const oldEnd = cur.props[endProp.id] as string;
+      const shiftDays = Math.round((parseDay(day).getTime() - parseDay(dayOf(old)).getTime()) / 86_400_000);
+      const newEndDay = addDays(dayOf(oldEnd), shiftDays);
+      let endTime = timeOf(oldEnd);
+      if (time && timeOf(old) && endTime) {
+        const toMin = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+        const m = Math.min(24 * 60 - 1, toMin(endTime) + (toMin(time) - toMin(timeOf(old)!)));
+        endTime = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+      }
+      props[endProp.id] = endTime ? `${newEndDay}T${endTime}` : newEndDay;
+    }
+    useStore.getState().update(row.id, { props });
+  };
 
   return (
     <div className="calendar">
@@ -111,12 +151,22 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
         <h3>{title}</h3>
         {error && <span className="cal-error">{error}</span>}
         <span className="spacer" />
+        <div className="segmented small">
+          {(["month", "week"] as const).map((m) => (
+            <button key={m} className={mode === m ? "active" : ""} onClick={() => setSchema(updateView(schema, view.id, { calendarMode: m }))}>
+              {m === "month" ? "Month" : "Week"}
+            </button>
+          ))}
+        </div>
         <button className="icon-btn" onClick={() => shift(-1)} aria-label="Previous month">
           <ChevronLeft size={16} />
         </button>
         <button
           className="btn ghost sm"
-          onClick={() => setYm({ y: now.getFullYear(), m: now.getMonth() })}
+          onClick={() => {
+            setYm({ y: now.getFullYear(), m: now.getMonth() });
+            setAnchor(today());
+          }}
         >
           Today
         </button>
@@ -124,8 +174,25 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
           <ChevronRight size={16} />
         </button>
       </div>
-      <div className="cal-grid">
-        {WEEKDAYS.map((w) => (
+      {mode === "week" ? (
+        <WeekGrid
+          days={days}
+          rows={rows}
+          events={events}
+          dateProp={dateProp}
+          endProp={endProp}
+          schema={schema}
+          view={view}
+          onCreate={(day, time) => {
+            if (dateProp.type !== "date") return;
+            const row = addRow({ ...prefillFromFilters(view), [dateProp.id]: time ? `${day}T${time}` : day });
+            navigate(pageHref(row.id));
+          }}
+          onMove={moveTo}
+        />
+      ) : (
+      <div className="cal-grid" style={{ gridTemplateColumns: `repeat(${weekdays.length}, minmax(0, 1fr))` }}>
+        {weekdays.map((w) => (
           <div key={w} className="cal-weekday">
             {w}
           </div>
@@ -209,6 +276,7 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
                   <div
                     key={r.id}
                     className={`cal-item ${isDone(r, schema) ? "done" : ""} ${clash.has(r.id) ? "conflict" : ""}`}
+                    style={ruleColor(r, view.colorRules, schema) ? { background: tint(ruleColor(r, view.colorRules, schema)!) } : undefined}
                     title={clash.has(r.id) ? `At the same time as: ${clash.get(r.id)!.join(", ")}` : undefined}
                     draggable={dateProp.type === "date"}
                     onDragStart={(e) => {
@@ -243,6 +311,7 @@ export function CalendarView({ view, rows, dbApi }: { view: View; rows: PageMeta
           );
         })}
       </div>
+      )}
     </div>
   );
 }

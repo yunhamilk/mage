@@ -5,8 +5,11 @@ import {
   Copy,
   Eye,
   Download,
+  ChartColumn,
+  ChartGantt,
   Layers,
   LayoutGrid,
+  Palette,
   Lock,
   Zap,
   EyeOff,
@@ -18,7 +21,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { Filter, FilterOp, PageMeta, Property, View, ViewType } from "../lib/types.ts";
+import type { DatabaseSchema, Filter, FilterOp, PageMeta, Property, View, ViewType } from "../lib/types.ts";
 import { TITLE, queryRows } from "../lib/query.ts";
 import { removeProperty, updateView } from "../lib/schemaOps.ts";
 import { makeView, newId } from "../lib/templates.ts";
@@ -37,14 +40,26 @@ import { TableView, prefillFromFilters } from "./TableView.tsx";
 import { BoardView } from "./BoardView.tsx";
 import { CalendarView } from "./CalendarView.tsx";
 import { GalleryView } from "./GalleryView.tsx";
+import { TimelineView } from "./TimelineView.tsx";
+import { ChartView, defaultChart } from "./ChartView.tsx";
+import { ColorRules } from "../components/ColorRules.tsx";
 
 const VIEW_ICONS: Record<ViewType, typeof Table2> = {
   table: Table2,
   board: SquareKanban,
   calendar: CalendarDays,
   gallery: LayoutGrid,
+  timeline: ChartGantt,
+  chart: ChartColumn,
 };
-const VIEW_NAMES: Record<ViewType, string> = { table: "Table", board: "Board", calendar: "Calendar", gallery: "Gallery" };
+const VIEW_NAMES: Record<ViewType, string> = {
+  table: "Table",
+  board: "Board",
+  calendar: "Calendar",
+  gallery: "Gallery",
+  timeline: "Timeline",
+  chart: "Chart",
+};
 
 // Which view tab you last had open, per database (remembered in this browser).
 const viewKey = (dbId: string) => `notebook.view.${dbId}`;
@@ -108,6 +123,8 @@ export function DatabaseView({ dbId }: { dbId: string }) {
       {view.type === "board" && <BoardView view={view} rows={shown} dbApi={dbApi} />}
       {view.type === "calendar" && <CalendarView view={view} rows={shown} dbApi={dbApi} />}
       {view.type === "gallery" && <GalleryView view={view} rows={shown} dbApi={dbApi} />}
+      {view.type === "timeline" && <TimelineView view={view} rows={shown} dbApi={dbApi} />}
+      {view.type === "chart" && <ChartView view={view} rows={shown} dbApi={dbApi} />}
     </div>
   );
 }
@@ -131,6 +148,8 @@ function ViewTabs({
     const v = makeView(type, VIEW_NAMES[type], {
       ...(type === "calendar" ? { dateProperty: date?.id, showGoogleEvents: true } : {}),
       ...(type === "board" ? { groupBy: group?.id } : {}),
+      ...(type === "timeline" ? { dateProperty: date?.id, zoom: "week" as const } : {}),
+      ...(type === "chart" ? { chart: defaultChart(schema) } : {}),
     });
     setSchema({ ...schema, views: [...schema.views, v] });
     onSelect(v.id);
@@ -238,6 +257,9 @@ function Toolbar({
   const propsPop = usePopover();
   const optsPop = usePopover();
   const exportPop = usePopover();
+  const colorsPop = usePopover();
+  const dateProps = schema.properties.filter((p) => effectiveType(p) === "date");
+  const selfRelations = schema.properties.filter((p) => p.type === "relation" && p.relation?.databaseId === dbApi.db?.id);
 
   if (locked)
     return (
@@ -281,7 +303,23 @@ function Toolbar({
       </button>
       <button className="tool-btn" onClick={(e) => optsPop.toggle(e.currentTarget)}>
         <Settings2 size={14} />{" "}
-        {view.type === "board" ? "Group" : view.type === "calendar" ? "Calendar" : view.type === "gallery" ? "Gallery" : "Layout"}
+        {view.type === "board"
+          ? "Group"
+          : view.type === "calendar"
+            ? "Calendar"
+            : view.type === "gallery"
+              ? "Gallery"
+              : view.type === "timeline"
+                ? "Timeline"
+                : view.type === "chart"
+                  ? "Chart"
+                  : "Layout"}
+      </button>
+      <button
+        className={`tool-btn ${view.colorRules?.length ? "on" : ""}`}
+        onClick={(e) => colorsPop.toggle(e.currentTarget)}
+      >
+        <Palette size={14} /> Colors{view.colorRules?.length ? ` · ${view.colorRules.length}` : ""}
       </button>
       {!combined && (
         <button
@@ -296,6 +334,11 @@ function Toolbar({
       <button className="tool-btn" onClick={(e) => exportPop.toggle(e.currentTarget)}>
         <Download size={14} /> Export
       </button>
+      {colorsPop.anchor && (
+        <Popover anchor={colorsPop.anchor} onClose={colorsPop.close} width={480}>
+          <ColorRules view={view} setView={setView} dbApi={dbApi} FilterEditor={FilterEditor} />
+        </Popover>
+      )}
       {exportPop.anchor && (
         <Popover anchor={exportPop.anchor} onClose={exportPop.close} width={280}>
           <div className="menu-hint">Export this view ({rows.length} rows)</div>
@@ -527,6 +570,30 @@ function Toolbar({
               )}
             </div>
           )}
+          {view.type === "timeline" && (
+            <div className="view-opts">
+              <PropSelect label="Starts" value={view.dateProperty} options={dateProps} onChange={(v) => setView({ dateProperty: v })} />
+              <PropSelect label="Ends" value={view.endProperty} options={dateProps} empty="Same day" onChange={(v) => setView({ endProperty: v || undefined })} />
+              <PropSelect
+                label="Blocked by"
+                value={view.dependencies}
+                options={selfRelations}
+                empty="No arrows"
+                extra={dbApi.combined ? undefined : ["__new", 'Add a "Blocked by" column…']}
+                onChange={(v) => {
+                  if (v !== "__new") return setView({ dependencies: v || undefined });
+                  const blockedBy: Property = { id: newId(), name: "Blocked by", type: "relation", relation: { databaseId: dbApi.db!.id } };
+                  const blocking: Property = { id: newId(), name: "Blocking", type: "relation", relation: { databaseId: dbApi.db!.id, reverseId: blockedBy.id } };
+                  blockedBy.relation!.reverseId = blocking.id;
+                  dbApi.setSchema(updateView({ ...schema, properties: [...schema.properties, blockedBy, blocking] }, view.id, { dependencies: blockedBy.id }));
+                }}
+              />
+              <p className="menu-desc pad">Drag bars to move them; drag their ends to change dates. ⌘ + scroll zooms.</p>
+            </div>
+          )}
+          {view.type === "chart" && (
+            <ChartOptions view={view} schema={schema} setView={setView} />
+          )}
           {view.type === "gallery" && (
             <div className="view-opts">
               <label className="opt-row">
@@ -603,6 +670,18 @@ function Toolbar({
                   </MenuItem>
                 ))}
               <div className="menu-sep" />
+              <PropSelect label="Ends" value={view.endProperty} options={dateProps.filter((p) => p.id !== view.dateProperty)} empty="Same day" onChange={(v) => setView({ endProperty: v || undefined })} />
+              <label className="opt-row">
+                <span>Weeks start on</span>
+                <select className="select sm" value={view.weekStart ?? 0} onChange={(e) => setView({ weekStart: Number(e.target.value) as 0 | 1 })}>
+                  <option value={0}>Sunday</option>
+                  <option value={1}>Monday</option>
+                </select>
+              </label>
+              <label className="row-toggle pad">
+                <input type="checkbox" checked={view.hideWeekends === true} onChange={(e) => setView({ hideWeekends: e.target.checked })} />
+                Hide weekends
+              </label>
               <label className="row-toggle pad">
                 <input
                   type="checkbox"
@@ -875,6 +954,104 @@ function PropertyCleanup({ dbApi, onDone }: { dbApi: DatabaseApi; onDone: () => 
           Delete {chosen.size || ""}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** A labelled dropdown of columns. */
+function PropSelect({
+  label,
+  value,
+  options,
+  onChange,
+  empty,
+  extra,
+}: {
+  label: string;
+  value?: string;
+  options: Property[];
+  onChange: (id: string) => void;
+  empty?: string;
+  extra?: [string, string];
+}) {
+  return (
+    <label className="opt-row">
+      <span>{label}</span>
+      <select className="select sm" value={value ?? ""} onChange={(e) => onChange(e.target.value)}>
+        {empty !== undefined && <option value="">{empty}</option>}
+        {options.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+        {extra && <option value={extra[0]}>{extra[1]}</option>}
+      </select>
+    </label>
+  );
+}
+
+function ChartOptions({ view, schema, setView }: { view: View; schema: DatabaseSchema; setView: (p: Partial<View>) => void }) {
+  const c = view.chart ?? defaultChart(schema);
+  const set = (patch: Partial<NonNullable<View["chart"]>>) => setView({ chart: { ...c, ...patch } });
+  const groupable = schema.properties.filter((p) => p.type !== "relation" && p.type !== "timer" && p.type !== "text" && p.type !== "url");
+  const numbers = schema.properties.filter((p) => effectiveType(p) === "number" || p.type === "timer");
+  const groupProp = schema.properties.find((p) => p.id === c.groupBy);
+  const byDate = c.groupBy === "createdAt" || (groupProp && effectiveType(groupProp) === "date");
+  return (
+    <div className="view-opts">
+      <div className="opt-row">
+        <span>Chart</span>
+        <div className="segmented small">
+          {(["bar", "line", "donut", "number"] as const).map((k) => (
+            <button key={k} className={c.kind === k ? "active" : ""} onClick={() => set({ kind: k })}>
+              {k[0].toUpperCase() + k.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="opt-row">
+        <span>Group by</span>
+        <select className="select sm" value={c.groupBy} onChange={(e) => set({ groupBy: e.target.value })}>
+          <option value="createdAt">Date created</option>
+          {groupable.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {byDate && (
+        <label className="opt-row">
+          <span>Per</span>
+          <select className="select sm" value={c.bucket ?? "month"} onChange={(e) => set({ bucket: e.target.value as "day" })}>
+            <option value="day">Day</option>
+            <option value="week">Week</option>
+            <option value="month">Month</option>
+            <option value="year">Year</option>
+          </select>
+        </label>
+      )}
+      <label className="opt-row">
+        <span>Show</span>
+        <select
+          className="select sm"
+          value={c.measure === "count" ? "count" : `${c.measure}:${c.measureProperty}`}
+          onChange={(e) => {
+            const [m, p] = e.target.value.split(":");
+            set({ measure: m as "count", measureProperty: p });
+          }}
+        >
+          <option value="count">Number of rows</option>
+          {numbers.flatMap((p) => [
+            <option key={`s${p.id}`} value={`sum:${p.id}`}>
+              Total {p.name}
+            </option>,
+            <option key={`a${p.id}`} value={`average:${p.id}`}>
+              Average {p.name}
+            </option>,
+          ])}
+        </select>
+      </label>
     </div>
   );
 }

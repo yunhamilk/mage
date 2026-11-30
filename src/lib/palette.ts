@@ -31,6 +31,16 @@ export function chipStyle(color: OptionColor): { className: string; style?: Reco
   };
 }
 
+/** A soft background in a color (for rows and cards picked out by color rules). */
+export function tint(color: string): string {
+  return isHex(color) ? `color-mix(in srgb, ${color} 18%, var(--bg))` : `var(--c-${color}-bg)`;
+}
+
+/** A strong version of a color (bars, edges). */
+export function solid(color: string): string {
+  return isHex(color) ? color : `var(--c-${color}-dot)`;
+}
+
 /** Sets the font used for page text: "default", "serif" or "mono". */
 export function applyFont(font: string | null) {
   if (font === "serif" || font === "mono") document.documentElement.setAttribute("data-font", font);

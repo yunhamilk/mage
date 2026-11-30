@@ -190,3 +190,9 @@ export function upcoming(pages: PageMeta[], days = 7, now = today()): DueItem[] 
   }
   return items.sort((a, b) => a.date.localeCompare(b.date));
 }
+
+/** The color from a view's color rules that this row matches first (e.g. overdue → red), if any. */
+export function ruleColor(row: PageMeta, rules: { color: string; filters: Filter[] }[] | undefined, schema: DatabaseSchema): string | null {
+  for (const r of rules ?? []) if (r.filters.length && r.filters.every((f) => matchesFilter(row, f, schema))) return r.color;
+  return null;
+}

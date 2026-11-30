@@ -27,3 +27,17 @@ describe("dates", () => {
     expect(relativeDay("2026-11-28", "2026-11-29")).toBe("Yesterday");
   });
 });
+
+describe("weeks", () => {
+  it("can start weeks on Monday", () => {
+    const days = monthGrid(2026, 11, 1);
+    expect(days[0]).toBe("2026-11-30"); // Monday before Dec 1
+    expect(days.at(-1)).toBe("2027-01-03"); // Sunday after Dec 31
+  });
+  it("lists the week around a day", async () => {
+    const { weekOf, daysBetween } = await import("./dates.ts");
+    expect(weekOf("2026-12-03", 1)).toEqual(["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]);
+    expect(weekOf("2026-12-03", 0)[0]).toBe("2026-11-29");
+    expect(daysBetween("2026-11-29", "2026-12-03T10:00")).toBe(4);
+  });
+});

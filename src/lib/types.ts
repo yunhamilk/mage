@@ -93,7 +93,7 @@ export interface Sort {
   direction: "asc" | "desc";
 }
 
-export type ViewType = "table" | "board" | "calendar" | "gallery";
+export type ViewType = "table" | "board" | "calendar" | "gallery" | "timeline" | "chart";
 
 export interface View {
   id: string;
@@ -110,13 +110,39 @@ export interface View {
   cardSize?: "small" | "medium" | "large";
   hideNew?: boolean; // hide the "+ New" buttons
   hideIcons?: boolean;
+  detailsOnHover?: boolean; // show properties only when the pointer is over the card
   galleryLayout?: "grid" | "waterfall"; // waterfall = cards keep their own height, like Pinterest
   // table
   rowNumbers?: boolean; // a 1, 2, 3… column
   wrap?: boolean; // cells show all their text, several lines and bullet points
   widths?: Record<string, number>; // column widths in pixels (by property id, or "title")
   subItems?: string; // a relation to this same database ("Parent item"): show rows as an indented tree
-  detailsOnHover?: boolean; // show properties only when the pointer is over the card
+  // timeline
+  endProperty?: string; // the bar runs from dateProperty to this date
+  zoom?: "day" | "week" | "month" | "quarter";
+  dependencies?: string; // a relation to this database ("Blocked by"): drawn as arrows
+  // calendar
+  calendarMode?: "month" | "week";
+  weekStart?: 0 | 1; // 0 = Sunday, 1 = Monday
+  hideWeekends?: boolean;
+  // chart
+  chart?: ChartSettings;
+  // all views: color rows/cards that match conditions (first matching rule wins)
+  colorRules?: ColorRule[];
+}
+
+export interface ColorRule {
+  id: string;
+  color: OptionColor;
+  filters: Filter[];
+}
+
+export interface ChartSettings {
+  kind: "bar" | "line" | "donut" | "number";
+  groupBy: string; // a column id, or "createdAt"
+  bucket?: "day" | "week" | "month" | "year"; // when grouping by a date
+  measure: "count" | "sum" | "average";
+  measureProperty?: string; // a number column (for sum / average)
 }
 
 /** "When … then …" rules that run by themselves. */

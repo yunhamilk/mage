@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import type { PageMeta, View } from "../lib/types.ts";
-import { groupRows, isDone } from "../lib/query.ts";
+import { groupRows, isDone, ruleColor } from "../lib/query.ts";
+import { tint } from "../lib/palette.ts";
 import { repeatKey } from "../lib/recurrence.ts";
 import { remindKey } from "../lib/automations.ts";
 import { timerProps } from "../components/RelationValue.tsx";
@@ -98,6 +99,7 @@ export function BoardView({ view, rows, dbApi }: { view: View; rows: PageMeta[];
               <div
                 key={r.id}
                 className="card"
+                style={ruleColor(r, view.colorRules, schema) ? { background: tint(ruleColor(r, view.colorRules, schema)!) } : undefined}
                 draggable
                 onDragStart={(e) => {
                   e.dataTransfer.setData("text/row-id", r.id);
