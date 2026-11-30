@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, FileText, Plus, X } from "lucide-react";
 import { notebook } from "../engine/workspace.ts";
-import { fileEntry, filesOf, isImage, isPdf, type FileRef } from "../lib/files.ts";
+import { fileEntry, fileExt, fileKind, filesOf, isImage, isPdf, isVideo, type FileKind, type FileRef } from "../lib/files.ts";
 import type { PropertyValue } from "../lib/types.ts";
 
 type Variant = "cell" | "panel" | "card";
 
 /** A stored file's address as one the browser can show (blank while loading). */
-function useFileUrl(url: string, type?: string) {
+export function useFileUrl(url: string, type?: string) {
   const [src, setSrc] = useState("");
   useEffect(() => {
     if (!url) return;
@@ -171,9 +171,16 @@ function FileThumb({ file, big, onOpen, onRemove }: { file: FileRef; big: boolea
   );
 }
 
-/** A big look at one file: photos and PDFs show here; anything else can be downloaded. */
-export function FileViewer({ file, onClose }: { file: FileRef; onClose: () => void }) {
-  const src = useFileUrl(file.url, isPdf(file.name) ? "application/pdf" : undefined);
+/** A big look at one file: photos, PDFs and recordings show here; anything else can be downloaded. */
+export function FileViewer({ file, kind, onClose }: { file: FileRef; kind?: FileKind; onClose: () => void }) {
+  const what = kind ?? fileKind(file);
+  const names = [file.name, file.url.split(/[?#]/)[0]];
+  const pdf = what === "document" && names.some(isPdf);
+  const video = what === "recording" && names.some(isVideo);
+  const src = useFileUrl(file.url, pdf ? "application/pdf" : undefined);
+  // A name without an ending (a caption, say) still downloads as the right kind of file.
+  const ext = fileExt(file).toLowerCase();
+  const download = /\.[a-z0-9]{1,8}$/i.test(file.name) || !ext ? file.name : `${file.name}.${ext}`;
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", key);
@@ -186,7 +193,7 @@ export function FileViewer({ file, onClose }: { file: FileRef; onClose: () => vo
           <span className="file-viewer-name">{file.name}</span>
           <span className="spacer" />
           {src && (
-            <a className="btn sm" href={src} download={file.name}>
+            <a className="btn sm" href={src} download={download}>
               <Download size={14} /> Download
             </a>
           )}
@@ -197,10 +204,14 @@ export function FileViewer({ file, onClose }: { file: FileRef; onClose: () => vo
         <div className="file-viewer-body">
           {!src ? (
             <p className="muted">Loading…</p>
-          ) : isImage(file.name) ? (
+          ) : what === "image" ? (
             <img src={src} alt={file.name} />
-          ) : isPdf(file.name) ? (
+          ) : pdf ? (
             <iframe src={src} title={file.name} />
+          ) : video ? (
+            <video src={src} controls autoPlay />
+          ) : what === "recording" ? (
+            <audio src={src} controls autoPlay />
           ) : (
             <p className="muted">There's no preview for this kind of file. Use Download to open it.</p>
           )}

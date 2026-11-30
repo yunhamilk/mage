@@ -86,7 +86,7 @@ it instead* on the welcome screen and choose the .zip.
   views without a sort show that order. Dragging in a sorted view offers to remove the sort.
 - **Select rows** with the checkbox at their left (shift-click for a range, or the header box for all):
   edit a column for all of them, duplicate, or delete (also the Delete key; Esc lets go)
-- **All pages**: everything you've saved, newest first
+- **All pages**: a Pages tab (every page, row and database) and a Files tab (every picture, document and recording in your pages and Files & media columns), each with a Filter, search and sort
 - **Export**: a view as CSV / web page / PDF, a page as PDF / Markdown, or everything (Settings)
 - **Relations & rollups**: link rows across databases (two-way), roll up linked values (sum,
   average, earliest date, % done…), including rollups of rollups; boards grouped by a relation;
