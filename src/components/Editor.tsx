@@ -43,7 +43,7 @@ import { SheetBlock, SheetCellInline } from "./blocks/Sheet.tsx";
 import { TEMPLATES } from "../lib/templates.ts";
 import { createRowIn } from "./useDatabase.ts";
 import { editorPage, setEditorPage } from "./editorPage.ts";
-import { askMoveTo, endBlockDrag, startBlockDrag } from "./blockDrag.ts";
+import { askMoveTo, editorDropSpot, editorShown, endBlockDrag, startBlockDrag, useBlockDropZone } from "./blockDrag.ts";
 
 const schema = BlockNoteSchema.create({
   blockSpecs: {
@@ -99,6 +99,15 @@ function EditorInner({ pageId, initial, readOnly }: { pageId: string; initial: u
       /* nothing to move */
     }
   }, [editor]);
+
+  // The page is open: blocks moved into it or out of it go through this editor (blockDrag.ts), and
+  // a block dragged from another page (opened by holding it over this one in the sidebar) can be
+  // dropped between its lines.
+  useEffect(() => editorShown(editor, pageId), [editor, pageId]);
+  const dropZone = useBlockDropZone((_under, d, e) => editorDropSpot(editor, d, e));
+  useEffect(() => {
+    dropZone((editor.domElement?.closest(".page-body") as HTMLElement | null) ?? null);
+  }, [editor, dropZone]);
 
   // Dragging a block by its ⠿ handle: remember which blocks, so a database can take them
   // (components/blockDrag.ts). Several selected blocks move together.

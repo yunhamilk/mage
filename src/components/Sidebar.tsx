@@ -111,14 +111,24 @@ export function NewMenu({
 export function Sidebar({ route, onSearch }: { route: Route; onSearch: () => void }) {
   const pages = useStore((s) => s.pages);
   // A block dragged from a page (⠿) can be dropped on a page here (it moves into it) or on a
-  // database (it becomes a new row). See blockDrag.ts.
+  // database (it becomes a new row). Held there a moment, the page opens, so the block can be
+  // dropped anywhere in it. See blockDrag.ts.
   const dropZone = useBlockDropZone((under, d) => {
     const item = under.closest<HTMLElement>(".tree-item[data-page-id]");
     const p = item ? useStore.getState().pages[item.dataset.pageId!] : undefined;
-    if (!item || !p || p.id === d.pageId) return null;
-    if (p.kind === "database")
-      return p.schema?.sources ? null : { target: { kind: "new", dbId: p.id }, el: item, label: "New row" };
-    return { target: { kind: "page", pageId: p.id }, el: item, label: "Move here" };
+    if (!item || !p) return null;
+    const onHold =
+      p.id === activeId
+        ? undefined
+        : () => {
+            navigate(pageHref(p.id));
+            // Its pages inside show too, to go on to one of them.
+            if (sidebarChildren(useStore.getState().pages, p.id).length) expand(p.id);
+          };
+    // The page the block is in, or a combined database: nothing to drop on, but it can be opened.
+    if (p.id === d.pageId || (p.kind === "database" && p.schema?.sources)) return onHold ? { el: item, onHold } : null;
+    if (p.kind === "database") return { target: { kind: "new", dbId: p.id }, el: item, label: "New row", onHold };
+    return { target: { kind: "page", pageId: p.id }, el: item, label: "Move here", onHold };
   });
   const [open, setOpen] = useState(readOpen);
   const newPop = usePopover();
