@@ -87,6 +87,19 @@ function EditorInner({ pageId, initial, readOnly }: { pageId: string; initial: u
 
   setEditorPage(editor, pageId);
 
+  // The editor's starting cursor goes on the first thing in the page. When that's a drawing,
+  // picture or other block without text, it starts out picked (and shows highlighted as soon as you
+  // do anything); start on the first line of text instead.
+  useEffect(() => {
+    try {
+      if (!(editor.prosemirrorState.selection as { node?: unknown }).node) return;
+      const first = firstTextBlock(editor.document as TextBlockLike[]);
+      if (first) editor.setTextCursorPosition(first, "start");
+    } catch {
+      /* nothing to move */
+    }
+  }, [editor]);
+
   // Dragging a block by its ⠿ handle: remember which blocks, so a database can take them
   // (components/blockDrag.ts). Several selected blocks move together.
   useEffect(() => {
@@ -148,6 +161,17 @@ function EditorInner({ pageId, initial, readOnly }: { pageId: string; initial: u
       <SideMenuController sideMenu={(props) => <SideMenu {...props} dragHandleMenu={DragMenu} />} />
     </BlockNoteView>
   );
+}
+
+type TextBlockLike = { id: string; content?: unknown; children?: TextBlockLike[] };
+/** The first block you can type in (a paragraph, heading, list item…), at any depth. */
+function firstTextBlock(blocks: TextBlockLike[]): string | null {
+  for (const b of blocks) {
+    if (Array.isArray(b.content)) return b.id;
+    const inner = firstTextBlock(b.children ?? []);
+    if (inner) return inner;
+  }
+  return null;
 }
 
 /** The ⠿ menu: BlockNote's own items, plus Move to… (blockDrag.ts). */

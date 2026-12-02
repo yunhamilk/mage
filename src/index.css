@@ -658,7 +658,11 @@ code.inline { font: 0.75rem ui-monospace, Menlo, monospace; background: var(--bg
   padding: 10px 10px 24px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); cursor: pointer; overflow: hidden;
 }
 .drawing-box:hover { border-color: var(--border-strong); box-shadow: var(--card-shadow); }
-.drawing-box svg { display: block; width: 100%; height: 100%; }
+.drawing-box > svg { display: block; width: 100%; height: 100%; }
+/* A picked block (a drawing, picture…) shows highlighted only while you're working in the page, not
+   after you've closed the drawing window or clicked elsewhere. */
+.bn-editor:not(.ProseMirror-focused) .ProseMirror-selectednode > .bn-block-content > ::after,
+.bn-editor:not(.ProseMirror-focused) .bn-block-content.ProseMirror-selectednode > ::after { display: none; }
 .drawing-empty { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); }
 .drawing-label { position: absolute; left: 9px; bottom: 6px; display: inline-flex; align-items: center; gap: 4px; font-size: 0.6875rem; color: var(--text-3); }
 .drawing-full { display: block; width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); cursor: pointer; overflow: hidden; }

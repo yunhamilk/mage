@@ -25,6 +25,7 @@ function DrawingView({
   onSave,
   onDisplay,
   onRemove,
+  onClosed,
 }: {
   blockId: string;
   strokesJson: string;
@@ -35,6 +36,8 @@ function DrawingView({
   onSave: (doc: DrawingDoc) => void;
   onDisplay: (d: Display) => void;
   onRemove: () => void;
+  /** After the drawing window closes. */
+  onClosed: () => void;
 }) {
   const strokes = useMemo(() => parseStrokes(strokesJson), [strokesJson]);
   const images = useMemo(() => parseImages(imagesJson), [imagesJson]);
@@ -113,7 +116,7 @@ function DrawingView({
           )}
         </ContextMenu>
       )}
-      {open && <DrawingEditor initial={doc} readOnly={!editable} onSave={onSave} onClose={() => setOpen(false)} />}
+      {open && <DrawingEditor initial={doc} readOnly={!editable} onSave={onSave} onClose={() => (setOpen(false), onClosed())} />}
     </div>
   );
 }
@@ -184,6 +187,17 @@ export const DrawingBlock = createReactBlockSpec(
         }
         onDisplay={(display) => editor.updateBlock(block, { props: { display } })}
         onRemove={() => editor.removeBlocks([block])}
+        onClosed={() => {
+          // Back in the page, the cursor goes on the line under the drawing, rather than leaving the
+          // drawing picked (highlighted).
+          try {
+            const next = editor.getNextBlock(block.id);
+            if (next && Array.isArray(next.content)) editor.setTextCursorPosition(next.id, "start");
+            else editor.domElement?.blur();
+          } catch {
+            /* the drawing was deleted meanwhile */
+          }
+        }}
       />
     ),
   },
