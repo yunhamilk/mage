@@ -28,6 +28,16 @@ function plainSheetCells(node: unknown): unknown {
   return out;
 }
 
+/** The text typed in a drawing (its `texts` prop), on one line. */
+function drawingText(json: string | undefined): string {
+  try {
+    const v = JSON.parse(json ?? "[]") as { text?: unknown }[];
+    return Array.isArray(v) ? v.map((t) => (typeof t?.text === "string" ? t.text.replace(/\s+/g, " ").trim() : "")).filter(Boolean).join(" · ") : "";
+  } catch {
+    return "";
+  }
+}
+
 /** A page body as Markdown (some special blocks, like drawings, become a short note). */
 export function pageMarkdown(id: string): string {
   const nb = notebook();
@@ -35,7 +45,11 @@ export function pageMarkdown(id: string): string {
   editor ??= BlockNoteEditor.create();
   const blocks = (nb.getContent(id) ?? []).map((b) => {
     const t = (b as { type?: string }).type;
-    if (t === "drawing") return { type: "paragraph", content: "[Drawing]" };
+    if (t === "drawing") {
+      // Typed text in the drawing comes along.
+      const typed = drawingText((b as { props?: { texts?: string } }).props?.texts);
+      return { type: "paragraph", content: typed ? `[Drawing: ${typed}]` : "[Drawing]" };
+    }
     if (t === "task") return { type: "paragraph", content: `[Task: ${nb.getPage(String((b as { props: { rowId: string } }).props.rowId))?.title ?? ""}]` };
     if (t === "button") return { type: "paragraph", content: `[Button: ${String((b as { props: { label?: string } }).props.label ?? "")}]` };
     if (t === "database") return { type: "paragraph", content: `[Database: ${nb.getPage(String((b as { props: { dbId: string } }).props.dbId))?.title ?? ""}]` };

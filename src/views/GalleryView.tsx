@@ -12,22 +12,22 @@ import { Chip, PropValue } from "../components/PropValue.tsx";
 import type { DatabaseApi } from "../components/useDatabase.ts";
 import { prefillFromFilters } from "./TableView.tsx";
 import { buttonProps, timerProps } from "../components/RelationValue.tsx";
-import { contentBounds, parseImages, parseStrokes, type DrawingDoc } from "../lib/drawing.ts";
-import { DrawingLayers } from "../components/DrawingEditor.tsx";
+import { contentBounds, isEmpty, itemsOn, readDrawing, type DrawingProps, type PageItems } from "../lib/drawing.ts";
+import { DrawingLayers } from "../components/DrawingPage.tsx";
 
-type Cover = { url: string } | { drawing: DrawingDoc };
+type Cover = { url: string } | { drawing: PageItems };
 
 /** The first picture (or drawing) in a page body, if any. */
 function firstCover(content: unknown[]): Cover | null {
   for (const b of content as { type?: string; props?: Record<string, unknown>; children?: unknown[] }[]) {
     if (b?.type === "image" && typeof b.props?.url === "string" && b.props.url) return { url: b.props.url };
     if (b?.type === "drawing") {
-      const drawing = {
-        strokes: parseStrokes(String(b.props?.strokes ?? "[]")),
-        images: parseImages(String(b.props?.images ?? "[]")),
-        height: Number(b.props?.height) || 300,
-      };
-      if (drawing.strokes.length || drawing.images.length) return { drawing };
+      // Its first page with something on it.
+      const doc = readDrawing({ strokes: "[]", images: "[]", ...(b.props as Partial<DrawingProps>) });
+      for (const p of doc.pages) {
+        const drawing = itemsOn(doc, p.id);
+        if (!isEmpty(drawing)) return { drawing };
+      }
     }
     const inner = b?.children?.length ? firstCover(b.children) : null;
     if (inner) return inner;

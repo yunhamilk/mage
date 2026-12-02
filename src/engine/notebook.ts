@@ -38,6 +38,15 @@ export function extractText(blocks: unknown): string {
     if (node && typeof node === "object") {
       const o = node as Record<string, unknown>;
       if (o.type === "text" && typeof o.text === "string") out.push(o.text);
+      // Text typed in a drawing (saved as JSON in the drawing block).
+      const props = o.props as Record<string, unknown> | undefined;
+      if (o.type === "drawing" && typeof props?.texts === "string") {
+        try {
+          for (const t of JSON.parse(props.texts) as { text?: unknown }[]) if (typeof t?.text === "string") out.push(t.text);
+        } catch {
+          /* not readable */
+        }
+      }
       for (const k of ["content", "children", "rows", "cells"]) if (k in o) walk(o[k]);
     }
   };

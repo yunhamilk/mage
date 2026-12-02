@@ -42,6 +42,10 @@ import { FontSettings } from "../components/FontSettings.tsx";
 import { ColorSwatch, addMyColor, myColors } from "../components/ColorPicker.tsx";
 import { ThemeColorEditor } from "../components/ThemeColorEditor.tsx";
 import { canConnectSheets, connectSheets } from "../components/sheetCells.ts";
+import { PaperGrid } from "../components/Paper.tsx";
+import { PaperMaker } from "../components/PaperMaker.tsx";
+import { deletePaper, savePaper, setDefaultPaper, usePapers } from "../components/papers.ts";
+import { BUILT_IN_PAPERS, type Paper } from "../lib/paper.ts";
 
 export function Settings() {
   const pref = useThemePref();
@@ -96,6 +100,8 @@ export function Settings() {
       </section>
 
       <TaskSettings />
+
+      <DrawingSettings />
 
       <PrivacySettings />
 
@@ -696,6 +702,48 @@ function TaskSettings() {
           ))}
         </select>
       </label>
+    </section>
+  );
+}
+
+// ---------- Drawings ----------
+
+function DrawingSettings() {
+  const { custom, defaultId } = usePapers();
+  const [maker, setMaker] = useState<{ paper?: Paper } | null>(null);
+  return (
+    <section className="settings-section">
+      <h2>Drawings</h2>
+      <p>
+        Paper for all drawings: every drawing that hasn't picked its own paper, and new ones. (In a drawing, the Paper button
+        changes one page or the whole drawing.)
+      </p>
+      <PaperGrid
+        papers={[...BUILT_IN_PAPERS, ...custom]}
+        chosen={defaultId}
+        onPick={(p) => setDefaultPaper(p.id)}
+        onEdit={(p) => setMaker({ paper: p })}
+        onNew={() => setMaker({})}
+      />
+      {maker && (
+        <PaperMaker
+          initial={maker.paper}
+          onClose={() => setMaker(null)}
+          onSave={(p) => {
+            savePaper(p);
+            if (!maker.paper) setDefaultPaper(p.id);
+            setMaker(null);
+          }}
+          onDelete={
+            maker.paper
+              ? () => {
+                  deletePaper(maker.paper!.id);
+                  setMaker(null);
+                }
+              : undefined
+          }
+        />
+      )}
     </section>
   );
 }

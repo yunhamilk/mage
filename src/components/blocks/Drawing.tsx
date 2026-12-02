@@ -1,13 +1,17 @@
-// A drawing in a page. It shows as a small preview box; click it to open the drawing window
-// (components/DrawingEditor.tsx), GoodNotes-style. Right-click (two-finger click) for "Show full
-// drawing", which shows the whole drawing in the page instead (and back).
-// Strokes and pictures are saved in the block itself, so drawings travel with the page.
+// A drawing in a page: pages to write and draw on, like a notebook's (see DrawingEditor.tsx). It
+// shows as a small box with its first pages; click it to open the drawing window, GoodNotes-style.
+// Right-click (two-finger click) for "Show full drawing", which shows every page in the page instead
+// (and back).
+// Strokes, pictures, text and pages are saved in the block itself, so drawings travel with the page.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createReactBlockSpec } from "@blocknote/react";
 import { Maximize2, Minimize2, PenTool, Trash2 } from "lucide-react";
-import { DrawingEditor, DrawingLayers } from "../DrawingEditor.tsx";
-import { WIDTH, contentBounds, parseImages, parseStrokes, type DrawingDoc } from "../../lib/drawing.ts";
+import { DrawingEditor } from "../DrawingEditor.tsx";
+import { PagePreview } from "../DrawingPage.tsx";
+import { usePapers } from "../papers.ts";
+import { isEmpty, itemsOn, readDrawing, writeDrawing, type DrawingDoc, type DrawingProps } from "../../lib/drawing.ts";
+import { paperById } from "../../lib/paper.ts";
 
 // Drawings just added with /draw open straight away.
 const openOnMount = new Set<string>();
@@ -17,9 +21,7 @@ type Display = "box" | "full";
 
 function DrawingView({
   blockId,
-  strokesJson,
-  imagesJson,
-  height,
+  props,
   display,
   editable,
   onSave,
@@ -28,9 +30,7 @@ function DrawingView({
   onClosed,
 }: {
   blockId: string;
-  strokesJson: string;
-  imagesJson: string;
-  height: number;
+  props: DrawingProps;
   display: Display;
   editable: boolean;
   onSave: (doc: DrawingDoc) => void;
@@ -39,18 +39,18 @@ function DrawingView({
   /** After the drawing window closes. */
   onClosed: () => void;
 }) {
-  const strokes = useMemo(() => parseStrokes(strokesJson), [strokesJson]);
-  const images = useMemo(() => parseImages(imagesJson), [imagesJson]);
+  const { strokes, images, texts, pages, paper } = props;
+  const doc = useMemo(() => readDrawing({ strokes, images, texts, pages, paper }), [strokes, images, texts, pages, paper]);
+  const { custom, defaultId } = usePapers();
   const [open, setOpen] = useState(() => openOnMount.has(blockId));
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => {
     openOnMount.delete(blockId);
   }, [blockId]);
 
-  const doc: DrawingDoc = { strokes, images, height };
-  const bounds = contentBounds(doc);
-  // The full view stops a little below the last mark, rather than showing the empty rest of the sheet.
-  const fullHeight = Math.min(height, Math.max(200, Math.ceil((bounds ? bounds.y + bounds.h : 0) + 40)));
+  const paperOf = (id?: string) => paperById(id || doc.paper || defaultId, custom);
+  const empty = isEmpty(doc);
+  const count = doc.pages.length;
   const menuAt = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -62,23 +62,24 @@ function DrawingView({
     <div className={`drawing-block ${display}`} contentEditable={false}>
       {display === "full" ? (
         <button className="drawing-full" onClick={() => setOpen(true)} onContextMenu={menuAt} title={hint}>
-          <svg viewBox={`0 0 ${WIDTH} ${fullHeight}`} style={{ aspectRatio: `${WIDTH} / ${fullHeight}` }}>
-            <DrawingLayers doc={doc} />
-          </svg>
+          {doc.pages.map((p) => (
+            <PagePreview key={p.id} className="drawing-full-page" items={itemsOn(doc, p.id)} paper={paperOf(p.paper)} />
+          ))}
         </button>
       ) : (
         <button className="drawing-box" onClick={() => setOpen(true)} onContextMenu={menuAt} title={hint}>
-          {bounds ? (
-            <svg viewBox={`${bounds.x - 16} ${bounds.y - 16} ${bounds.w + 32} ${bounds.h + 32}`} preserveAspectRatio="xMidYMid meet">
-              <DrawingLayers doc={doc} />
-            </svg>
-          ) : (
+          <span className="drawing-pages">
+            {doc.pages.slice(0, 3).map((p) => (
+              <PagePreview key={p.id} className="drawing-thumb" items={itemsOn(doc, p.id)} paper={paperOf(p.paper)} />
+            ))}
+          </span>
+          {empty && (
             <span className="drawing-empty">
-              <PenTool size={18} /> Click to draw
+              <PenTool size={16} /> Click to draw
             </span>
           )}
           <span className="drawing-label">
-            <PenTool size={11} /> Drawing
+            <PenTool size={11} /> Drawing{count > 1 ? ` · ${count} pages` : ""}
           </span>
         </button>
       )}
@@ -103,7 +104,7 @@ function DrawingView({
                 className="menu-item danger"
                 onClick={() => {
                   setMenu(null);
-                  if (!strokes.length && !images.length) onRemove();
+                  if (empty) onRemove();
                   else if (confirm("Delete this drawing?")) onRemove();
                 }}
               >
@@ -116,7 +117,17 @@ function DrawingView({
           )}
         </ContextMenu>
       )}
-      {open && <DrawingEditor initial={doc} readOnly={!editable} onSave={onSave} onClose={() => (setOpen(false), onClosed())} />}
+      {open && (
+        <DrawingEditor
+          initial={doc}
+          readOnly={!editable}
+          onSave={onSave}
+          onClose={() => {
+            setOpen(false);
+            onClosed();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -165,8 +176,14 @@ export const DrawingBlock = createReactBlockSpec(
     propSchema: {
       strokes: { default: "[]" },
       images: { default: "[]" },
+      texts: { default: "[]" },
+      /** The pages, each with its own paper if it has one (JSON). Older drawings have none until opened. */
+      pages: { default: "[]" },
+      /** The drawing's paper; "" = the paper for all drawings (Settings → Drawings). */
+      paper: { default: "" },
+      /** (Older drawings: how tall their one long sheet was.) */
       height: { default: 300 },
-      /** "box": a small preview to click; "full": the whole drawing in the page. */
+      /** "box": a small preview to click; "full": every page in the page. */
       display: { default: "box" },
     },
     content: "none",
@@ -175,16 +192,10 @@ export const DrawingBlock = createReactBlockSpec(
     render: ({ block, editor }) => (
       <DrawingView
         blockId={block.id}
-        strokesJson={block.props.strokes}
-        imagesJson={block.props.images}
-        height={block.props.height}
+        props={block.props}
         display={block.props.display === "full" ? "full" : "box"}
         editable={editor.isEditable}
-        onSave={(doc) =>
-          editor.updateBlock(block, {
-            props: { strokes: JSON.stringify(doc.strokes), images: JSON.stringify(doc.images), height: doc.height },
-          })
-        }
+        onSave={(doc) => editor.updateBlock(block, { props: writeDrawing(doc) })}
         onDisplay={(display) => editor.updateBlock(block, { props: { display } })}
         onRemove={() => editor.removeBlocks([block])}
         onClosed={() => {
